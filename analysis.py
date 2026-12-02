@@ -583,6 +583,34 @@ def _goal_history(goal, sub, period, first, last):
     return counts.reindex(starts, fill_value=0).astype(float)
 
 
+def longest_run(flags):
+    """Length of the longest run of True values."""
+    best = cur = 0
+    for flag in flags:
+        cur = cur + 1 if flag else 0
+        best = max(best, cur)
+    return best
+
+
+def goal_periods_between(goal, sub, first, last):
+    """Value and met flag of every complete period of a goal that starts on
+    or after date `first` and ends on or before date `last` (e.g. the weeks
+    of a year), as a DataFrame indexed by period start."""
+    period = goal.get("period", "week")
+    ps = period_start(period, first)
+    if ps < first:
+        ps = next_period_start(period, ps)
+    end = ps
+    while next_period_start(period, end) - timedelta(days=1) <= last:
+        end = next_period_start(period, end)
+    if end == ps:
+        return pd.DataFrame({"value": pd.Series(dtype=float), "met": pd.Series(dtype=bool)})
+    values = _goal_history(goal, sub, period, ps, end - timedelta(days=1)).astype(float)
+    out = pd.DataFrame({"value": values})
+    out["met"] = [goal_met(goal, v) for v in out["value"]]
+    return out
+
+
 def history_periods(period, weeks):
     """Complete periods covering about `weeks` weeks: 7 days per week, weeks
     as they are, months of 30.4 days (at least 1)."""

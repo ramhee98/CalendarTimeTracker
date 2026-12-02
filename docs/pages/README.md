@@ -8,6 +8,7 @@ In the order of the sidebar:
 |---|---|---|
 | 🏠 | [Home](home.md) | Goals, upcoming weeks, summary, time charts, heatmap |
 | 🗓️ | [Weekly Review](weekly-review.md) | A week compared with your usual weeks |
+| 🎉 | [Year in Review](year-in-review.md) | Your year compared with the year before |
 | 🎯 | [Goals](goals.md) | Targets with history and suggested free slots |
 | 🧩 | [Focus](focus.md) | Focus time and fragmentation of your days |
 | 📈 | [Trends](trends.md) | Hours over weeks and months |
