@@ -6,7 +6,7 @@
 
 - **Cache first**: every page loads instantly from the local cache in `data/` (one CSV per calendar URL), shared by all pages.
 - **⚡ Quick Load / 🔄 Sync Calendars**: each page has both buttons. Quick Load reads the cache; Sync fetches the feeds. By default Sync refreshes **all** calendars, so every page is up to date afterwards. Settings → 💾 Cache & sync can limit it to the calendars the page shows (tag calendars on Tags, time calendars elsewhere); Home always syncs all.
-- **Background refresh**: while the app runs, all calendars sync automatically every 24 hours (5 minutes before the cache expires).
+- **Background refresh**: while the app runs, all calendars sync automatically every 24 hours (5 minutes before the cache expires), and today's plan for [Planned vs Actual](pages/weekly-review.md#saving-plans-without-opening-the-app) is saved afterwards.
 - **What a sync changes**: events from the past 30 days and all future events are replaced with what the feed contains now, so events removed at the source disappear from the cache too. Events **older than 30 days** are kept, even if the source no longer has them, so your history survives calendars that only publish recent events.
 - **Failed fetches**: a calendar that can't be fetched keeps its cached events. Every fetch is recorded on the [🩺 Calendar Health](pages/calendar-health.md) page, and failing calendars are shown in a banner on every page.
 - **Duplicates**: events are identified by their `UID`; an event that appears again replaces the cached one.

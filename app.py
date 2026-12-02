@@ -121,6 +121,7 @@ def _refresh_calendar_cache_once():
         run_parallel(lambda c: _fetch_and_parse_ics(*c), calendars)
         # Clear Streamlit cache so next user request gets fresh data
         parse_ics_from_url.clear()
+        record_plan_snapshot()  # plans get saved daily even when nobody opens the app
         print(f"[CalendarTimeTracker] Auto-refresh completed at {datetime.now()}")
     except Exception as e:
         print(f"[CalendarTimeTracker] Auto-refresh failed: {e}")
