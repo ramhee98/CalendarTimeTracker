@@ -90,3 +90,44 @@ def record_plans(planned, today, path=PLANS_FILE):
             os.replace(tmp, path)
     except OSError as e:
         print(f"[CalendarTimeTracker] Could not write {path}: {e}")
+
+
+def main(argv=None):
+    """Save today's plan without opening the app, e.g. daily from cron:
+
+        .venv/bin/python plan_snapshots.py --sync
+
+    Optional: the app saves one itself whenever it's opened."""
+    import argparse
+    import logging
+
+    parser = argparse.ArgumentParser(
+        description="Save what's booked for the next 4 weeks as today's plan "
+                    "(Planned vs Actual on the Weekly Review).")
+    parser.add_argument("--sync", action="store_true",
+                        help="fetch all calendars first instead of using the local cache")
+    args = parser.parse_args(argv)
+
+    # Run from anywhere (cron): the app's files are relative to its folder.
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    import streamlit.runtime.caching.cache_data_api  # noqa: F401 (creates its logger)
+    logging.getLogger("streamlit.runtime.caching.cache_data_api").setLevel(logging.ERROR)  # "No runtime found"
+    from utils import sync_all_calendars_quietly, record_plan_snapshot, load_all_events_from_cache
+
+    if args.sync:
+        failed = sync_all_calendars_quietly()
+        if failed:
+            print(f"Could not sync: {', '.join(failed)} (their cached events are used)")
+    if not load_all_events_from_cache()[0]:
+        print("No cached events. Sync the calendars once in the app or use --sync.")
+        return 1
+    record_plan_snapshot()
+    plans = load_plans()
+    today = date.today().isoformat()
+    weeks = sorted(w for w, snaps in plans["weeks"].items() if today in snaps)
+    print(f"Saved the plan of {today} for {len(weeks)} weeks ({', '.join(weeks)}) in {PLANS_FILE}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1463,6 +1463,19 @@ def render_health_banner():
                    "used. Details on the Calendar Health page.")
 
 
+def sync_all_calendars_quietly(source="background"):
+    """Fetch every configured calendar into the CSV cache without Streamlit
+    (scheduled `plan_snapshots.py --sync`). Returns the names that failed."""
+    calendar_data, _ = load_calendar_urls()
+    calendars = calendar_data or []
+
+    def fetch(c):
+        fetch_and_parse_ics(c["url"], c["custom_name"] or "Unnamed", source=source)
+
+    results = run_parallel(fetch, calendars)
+    return [c["custom_name"] or "Unnamed" for c, r in zip(calendars, results) if isinstance(r, Exception)]
+
+
 _PLAN_SNAPSHOT_KEY = None
 
 

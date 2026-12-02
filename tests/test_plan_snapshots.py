@@ -62,3 +62,19 @@ def test_record_plans_replaces_the_same_day(tmp_path):
     assert load_plans(path)["weeks"] == {"2026-12-07": {"2026-12-02": {"Work": 6.0}, "2026-12-03": {"Work": 7.0}},
                                          "2026-12-14": {"2026-12-02": {}}}
     assert load_plans(str(tmp_path / "missing.json")) == {"weeks": {}}
+
+
+def test_command_saves_nothing_without_cached_events(monkeypatch, tmp_path):
+    import os
+
+    import plan_snapshots
+    import utils
+
+    cwd = os.getcwd()
+    monkeypatch.setattr(utils, "load_all_events_from_cache", lambda: (None, None))
+    monkeypatch.setattr(plan_snapshots, "PLANS_FILE", str(tmp_path / "plans.json"))
+    try:
+        assert plan_snapshots.main([]) == 1
+    finally:
+        os.chdir(cwd)
+    assert not (tmp_path / "plans.json").exists()
