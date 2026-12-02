@@ -26,6 +26,12 @@ Set targets and see whether you're living the week you intended, with free slots
 - **History**: a bar chart of past periods (met / missed) with the target lines, the current period in grey (expected for sleep and Oura activity goals) and, when planning, the next period in blue, the current streak, hit rate, average and median (the median shows a typical period, unaffected by a single unusual one). The history slider sets how many weeks are evaluated, the same span for every goal: 12 weeks are 84 days for daily goals, 12 weeks for weekly goals and 3 months for monthly goals (its default is set in [Settings → 📊 Data & display](settings.md#-data--display)).
 - Progress bars for every goal also appear at the top of [Home](home.md), and weekly goals in the [Weekly Review](weekly-review.md).
 
+## 🔔 Reminder on every page
+
+When a goal with a **Min** is behind even with what's booked (for sleep and Oura activity goals: with what's expected), a reminder shows at the top of the other pages once there's not much of the period left: the last 10 hours of a day, the last 4 days of a week or the last 10 days of a month. For example "🎯 1 goal is behind, even with what's booked: 🔍 **gym** 1× short this week (3 days left)". Free slots to catch up are listed under 💡 Suggested slots on this page.
+
+It isn't shown on Home and Goals, which show every goal anyway, nor on the setup pages. Turn it off in [Settings → 📊 Data & display](settings.md#-data--display). It's updated every 10 minutes and after a sync.
+
 ## 💡 Suggested slots
 
 For every calendar, category or event name goal with a **Min** (except sleep and Oura activity goals) that booked events don't cover yet, the page suggests free slots that would close the gap:

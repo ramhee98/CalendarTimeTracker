@@ -14,7 +14,7 @@ All data stays on your machine. The only optional external service is OpenAI, us
 **Review & plan**
 - 🗓️ [Weekly Review](docs/pages/weekly-review.md): a week compared with your usual weeks, with goals, next week's load and Markdown export
 - 🎉 [Year in Review](docs/pages/year-in-review.md): a year compared with the year before: hours, top events, what's new, tags and goal hit rates, with Markdown export
-- 🎯 [Goals](docs/pages/goals.md): daily, weekly or monthly targets per calendar, category, event name, tag or tag group, with streaks, hit rate and **suggested free slots**
+- 🎯 [Goals](docs/pages/goals.md): daily, weekly or monthly targets per calendar, category, event name, tag or tag group, with streaks, hit rate, **suggested free slots** and a reminder on every page when a goal falls behind
 - 🧩 [Focus](docs/pages/focus.md): focus time, fragmentation, short gaps and calendar switches per day, with a week timeline
 
 **Explore**

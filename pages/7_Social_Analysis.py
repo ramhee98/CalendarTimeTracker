@@ -9,12 +9,13 @@ import requests
 import calendar
 from calendar_store import load_cached_events, update_event_store, expand_calendar_events, decode_ics_response, is_free_event, parse_ics
 from analysis import KEEP_IN_TOUCH_ORDER, keep_in_touch_status, on_time_counts, seen_gaps, usual_gap_days
-from utils import clear_event_caches, NOT_TIME_UID_PREFIXES, select_month_range, normalize_time, ensure_ics_content, drop_free_events, count_awake_hours, load_app_settings, render_health_banner, run_parallel, sort_key_col, sortable_table
+from utils import clear_event_caches, NOT_TIME_UID_PREFIXES, select_month_range, normalize_time, ensure_ics_content, drop_free_events, count_awake_hours, load_app_settings, render_health_banner, run_parallel, sort_key_col, sortable_table, render_goal_banner
 from calendar_health import FeedError, check_ics_text, feed_stats, fetch_feed, record_check, record_failure
 
 st.set_page_config(page_title="Social Time Analysis", layout="wide")
 st.title("👥 Social Time Analysis")
 render_health_banner()
+render_goal_banner()
 st.caption("Analyze who you spend the most time with")
 
 # --- Settings file management ---

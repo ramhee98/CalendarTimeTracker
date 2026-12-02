@@ -1,5 +1,5 @@
 import streamlit as st
-from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, render_accuracy_settings, apply_accuracy_settings, render_health_banner, sort_key_col, sortable_table
+from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, render_accuracy_settings, apply_accuracy_settings, render_health_banner, sort_key_col, sortable_table, render_goal_banner
 from analysis import clip_to_range
 import pandas as pd
 import altair as alt
@@ -9,6 +9,7 @@ from datetime import date, timedelta
 st.set_page_config(page_title="Compare Periods", layout="wide")
 st.title("Compare Periods")
 render_health_banner()
+render_goal_banner()
 st.caption("Compare your time spending between two date ranges side by side.")
 
 # --- Cache management ---

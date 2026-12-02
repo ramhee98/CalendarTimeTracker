@@ -588,6 +588,7 @@ DEFAULT_APP_SETTINGS = {
     "health_slow_seconds": 10,   # warn when a fetch takes longer
     "health_stale_hours": 48,    # warn when a calendar wasn't checked for this long
     "health_banner": True,       # show failing calendars at the top of every page
+    "goal_banner": True,         # show goals that are behind at the top of every page (not Home, Goals)
 
     # --- Free-slot suggestions (Goals page) ---
     # "all": every time calendar blocks (also ones added later); events
@@ -849,6 +850,8 @@ def load_events_for_page(page_key, kind="time", stop_if_empty=True):
     """
     flag = f"force_refresh_{page_key}"
     render_health_banner()
+    if page_key != "goals":
+        render_goal_banner()
     _, col2, col3 = st.columns([2, 1, 1])
     with col2:
         if st.button("⚡ Quick Load", help="Load instantly from local cache", key=f"{page_key}_quick"):
@@ -1457,6 +1460,89 @@ def render_health_banner():
         st.warning(f"🩺 {len(failing)} calendar(s) can't be fetched: {names}. Their cached events are still "
                    "used. Details on the Calendar Health page.")
 
+
+# Goals that are behind show up in the banner once this much of their
+# period is left, so it doesn't nag on Monday morning.
+GOAL_BANNER_WHEN_LEFT = {"day": pd.Timedelta(hours=10), "week": pd.Timedelta(days=4),
+                         "month": pd.Timedelta(days=10)}
+_GOAL_BANNER_MEMO = {}
+
+
+def goals_behind(now=None):
+    """[(goal, result, time left)] for goals with a Min that are behind in
+    their current period even with booked (or for sleep and Oura activity,
+    expected) events, late enough in it (GOAL_BANNER_WHEN_LEFT)."""
+    from analysis import is_tag_goal, local_midnight
+
+    goals = load_goals()
+    if not any(g["min"] is not None for g in goals):
+        return []
+    events, _ = load_all_events_from_cache()
+    if not events:
+        return []
+    df = build_events_df(events)
+    if df.empty:
+        return []
+    tz = df["start"].dt.tz
+    now = pd.Timestamp.now(tz=tz) if now is None else now
+    has_tags = any(is_tag_goal(g) for g in goals)
+    results = evaluate_goals(df, goals, now, history=0, tags=load_tag_occurrences() if has_tags else None,
+                             groups=load_tag_groups() if has_tags else ())
+    behind = []
+    for goal, r in results:
+        if r["status"] != "behind" or goal["min"] is None:
+            continue
+        left = local_midnight(r["period_end"] + timedelta(days=1), tz) - now
+        if left <= GOAL_BANNER_WHEN_LEFT[r["period"]]:
+            behind.append((goal, r, left))
+    return behind
+
+
+def _goals_behind_cached():
+    """`goals_behind`, reused across reruns and pages for 10 minutes while
+    the cache, goals, tag groups and settings stay the same."""
+    key = (_cache_state(), json.dumps(load_goals(), sort_keys=True),
+           json.dumps(load_app_settings(), sort_keys=True, default=str),
+           json.dumps(load_tag_groups(), sort_keys=True, default=str),
+           pd.Timestamp.now().floor("10min"))
+    if key not in _GOAL_BANNER_MEMO:
+        _GOAL_BANNER_MEMO.clear()
+        _GOAL_BANNER_MEMO[key] = goals_behind()
+    return _GOAL_BANNER_MEMO[key]
+
+
+def time_left_text(left):
+    """"5h left" within a day, else "3 days left" (today counting as one)."""
+    if left < pd.Timedelta(days=1):
+        hours = max(1, int(-(-left.total_seconds() // 3600)))
+        return f"{hours}h left"
+    days = left.days + (1 if left.seconds else 0)
+    return f"{days} day{'s' if days != 1 else ''} left"
+
+
+def render_goal_banner():
+    """A reminder at the top of a page when goals are behind late in their
+    period (Settings → 📊 Data & display). Not shown on Home and Goals,
+    which show every goal anyway."""
+    if not load_app_settings().get("goal_banner", True):
+        return
+    try:
+        behind = _goals_behind_cached()
+    except Exception:
+        return  # never break a page over the goal banner
+    if not behind:
+        return
+    from analysis import format_goal_amount
+
+    parts = []
+    for goal, r, left in behind:
+        amount = r.get("expected", r["booked"])
+        icon = GOAL_TYPE_LABELS.get(goal["type"], ("", ""))[0]
+        approx = "~" if "expected" in r else ""  # sleep and Oura activity: estimated
+        parts.append(f"{icon} **{goal['name']}** {approx}{format_goal_amount(goal, goal['min'] - amount)} short "
+                     f"{this_period_text(r['period'])} ({time_left_text(left)})")
+    st.warning(f"🎯 {len(behind)} goal{'s are' if len(behind) != 1 else ' is'} behind, even with what's booked: "
+               + "; ".join(parts) + ". Free slots to catch up are on the Goals page.")
 
 
 SORT_KEY_PREFIX = "__key__"

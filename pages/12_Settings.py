@@ -338,6 +338,12 @@ with tab_display:
             help="Default of the slider on the Goals page: the same span for every goal (12 weeks = 84 days, "
                  "12 weeks or 3 months).",
         )
+        goal_banner = st.checkbox(
+            "Remind me of goals that are behind at the top of every page",
+            value=bool(settings.get("goal_banner", True)),
+            help="Goals with a Min that fall short even with booked events, once 10 hours of a day, 4 days of a "
+                 "week or 10 days of a month are left. Not shown on Home and Goals, which show every goal.",
+        )
         st.caption("Sleep and Oura activity are recorded after the fact, so their goals add an estimate "
                    "of what isn't recorded yet (Home, Goals, Weekly Review).")
         sleep_modes = list(SLEEP_ESTIMATES)
@@ -380,6 +386,7 @@ with tab_display:
         if st.form_submit_button("💾 Save", type="primary"):
             settings.update({
                 "goals_history_weeks": int(history_weeks),
+                "goal_banner": bool(goal_banner),
                 "goals_sleep_estimate": sleep_mode,
                 "goals_sleep_plan_calendar": plan_calendar,
                 "goals_sleep_measure": sleep_measure,
