@@ -60,6 +60,8 @@ Then add your calendars on the ⚙️ Settings page, or create `calendars.json`:
 
 Use the calendar's iCal address (in Google Calendar: *Secret address in iCal format*), not a sharing link. All options, `calendars.txt`, tag calendars and the OpenAI key are described in [Configuration](docs/configuration.md).
 
+Optional: to keep a daily record of what's planned (for Planned vs Actual on the Weekly Review) even on days you don't open the app, schedule `.venv/bin/python plan_snapshots.py --sync`, e.g. with cron ([how](docs/pages/weekly-review.md#saving-plans-without-opening-the-app)).
+
 ## 📚 Documentation
 
 - [Pages](docs/pages/): one guide per page, with screenshots
