@@ -5,6 +5,7 @@ isolation. Every function expects the columns produced by the pages
 (`start`, `end` as tz-aware timestamps, `duration_hours`, `calendar`,
 `category`, `event_name`).
 """
+import math
 import re
 from datetime import timedelta
 
@@ -415,7 +416,8 @@ def usual_gap_days(seen_dates):
 #
 # Calendar, category and event goals count hours (an event goal counts the
 # events whose name matches its name as a search, `*` = wildcard, see
-# name_matches). Tag and tag group goals count how
+# name_matches); event goals with "unit": "times" count the matching events
+# instead. Tag and tag group goals count how
 # often a tag occurs (tags are markers, not time) and work on the tag
 # occurrences from tag_occurrences(), with tag names as shown on the Tags page.
 
@@ -428,9 +430,15 @@ def is_tag_goal(goal):
     return goal.get("type") in TAG_GOAL_TYPES
 
 
+def counts_times(goal):
+    """Whether a goal counts how often (tag goals, event goals with "unit":
+    "times") rather than hours."""
+    return is_tag_goal(goal) or (goal.get("type") == "event" and goal.get("unit") == "times")
+
+
 def format_goal_amount(goal, value):
-    """"2.5h" for time goals, "3×" for tag goals."""
-    return f"{value:g}×" if is_tag_goal(goal) else f"{value:.1f}h"
+    """"2.5h" for goals counting hours, "3×" for goals counting times."""
+    return f"{value:g}×" if counts_times(goal) else f"{value:.1f}h"
 
 
 def goal_met(goal, value):
@@ -440,7 +448,7 @@ def goal_met(goal, value):
 
 def goal_target_text(goal):
     mn, mx = goal.get("min"), goal.get("max")
-    unit = "×" if is_tag_goal(goal) else "h"
+    unit = "×" if counts_times(goal) else "h"
     if mn is not None and mx is not None:
         return f"{mn:g}–{mx:g}{unit}"
     if mn is not None:
@@ -473,7 +481,7 @@ def goal_status(goal, done, booked):
     """
     mn, mx = goal.get("min"), goal.get("max")
     if mx is not None and done > mx + 1e-9:
-        return "over", "❌ Over the limit" if is_tag_goal(goal) else "❌ Over budget"
+        return "over", "❌ Over the limit" if counts_times(goal) else "❌ Over budget"
     if mx is not None and booked > mx + 1e-9:
         return "at_risk", "⚠️ Booked over budget"
     if mn is not None:
@@ -484,8 +492,10 @@ def goal_status(goal, done, booked):
         short = mn - booked
         if is_tag_goal(goal):
             return "behind", f"⚠️ {short:g}× to go"
+        if counts_times(goal):
+            return "behind", f"⚠️ {short:g}× short even with booked events"
         return "behind", f"⚠️ {short:.1f}h short even with booked events"
-    return "met", "✅ Within the limit" if is_tag_goal(goal) else "✅ Within budget"
+    return "met", "✅ Within the limit" if counts_times(goal) else "✅ Within budget"
 
 
 def estimated_goal_status(goal, done, expected):
@@ -510,17 +520,20 @@ def next_goal_status(goal, booked, expected=None):
     est = expected is not None
     mn, mx = goal.get("min"), goal.get("max")
     tag = is_tag_goal(goal)
+    times = counts_times(goal)
     if mx is not None and amount > mx + 1e-9:
         return "at_risk", "⚠️ Expected over budget" if est else (
-            "⚠️ Planned over the limit" if tag else "⚠️ Booked over budget")
+            "⚠️ Planned over the limit" if tag else "⚠️ Booked over the limit" if times else "⚠️ Booked over budget")
     if mn is not None:
         if amount >= mn - 1e-9:
             return "on_track", "📈 On track (estimated)" if est else "✅ Booked enough"
         short = mn - amount
         if est:
             return "behind", f"⚠️ ~{short:.1f}h short (estimated)"
-        return "behind", f"⚠️ {short:g}× to go" if tag else f"⚠️ {short:.1f}h still to plan"
-    return "met", "✅ Within the limit so far" if tag else "✅ Within budget so far"
+        if tag:
+            return "behind", f"⚠️ {short:g}× to go"
+        return "behind", f"⚠️ {short:g}× still to plan" if times else f"⚠️ {short:.1f}h still to plan"
+    return "met", "✅ Within the limit so far" if times else "✅ Within budget so far"
 
 
 def tag_goal_occurrences(tags, goal, groups=()):
@@ -552,10 +565,19 @@ def goal_events(df, goal, tags=None, groups=()):
     return df[df[goal["type"]] == goal["name"]] if goal["type"] in df else df.iloc[0:0]
 
 
+def distinct_events(sub):
+    """`sub` with the same event in several calendars (same name and start)
+    once, for goals counting times."""
+    if sub.empty or "event_name" not in sub:
+        return sub
+    return sub.drop_duplicates(["event_name", "start"])
+
+
 def goal_amount(goal, sub, first, end, now=None, tz=None):
-    """Hours (time goals) or tag count (tag goals) of `sub` from date `first`
-    up to date `end` (exclusive), counting only what happened before `now`
-    if given. `tz` is the time zone of the dates (time goals)."""
+    """Hours, tag count (tag goals) or number of events (event goals counting
+    times, by their start) of `sub` from date `first` up to date `end`
+    (exclusive), counting only what happened (or started) before `now` if
+    given. `tz` is the time zone of the dates (time goals)."""
     if sub.empty:
         return 0.0
     if is_tag_goal(goal):
@@ -563,15 +585,21 @@ def goal_amount(goal, sub, first, end, now=None, tz=None):
         if now is not None:
             mask &= sub["date"] <= now.date()
         return float(_weights(sub)[mask].sum())
+    tz = sub["start"].dt.tz if tz is None else tz
     hi = local_midnight(end, tz)
     if now is not None:
         hi = min(now, hi)
+    if counts_times(goal):
+        starts = distinct_events(sub)["start"]
+        return float(((starts >= local_midnight(first, tz)) & (starts < hi)).sum())
     return float(clip_between(sub, local_midnight(first, tz), hi)["duration_hours"].sum())
 
 
 def _goal_history(goal, sub, period, first, last):
     """Hours or tag count per period from the period containing `first` to
     the one containing `last`, as a Series indexed by period start."""
+    if counts_times(goal) and not is_tag_goal(goal):
+        return occurrences_by_period(distinct_events(sub), period, first, last)["events"].astype(float)
     if not is_tag_goal(goal):
         return hours_by_period(sub, period, first, last)["hours"]
     starts = []
@@ -1683,6 +1711,9 @@ def suggest_goal_slots(goal_df, goals, now, blocked_for, plan="current", min_min
         need = goal["min"] - booked
         if need <= 1e-6:
             continue
+        times = counts_times(goal)
+        if times:
+            need = float(math.ceil(need - 1e-9))  # whole sessions
         gaps = []
         if lo < hi:
             blocked = merge_intervals(blocked_for(lo, hi) + [(s - buf, e + buf) for s, e in taken])
@@ -1690,14 +1721,18 @@ def suggest_goal_slots(goal_df, goals, now, blocked_for, plan="current", min_min
         prefs = goal_time_preferences(goal_df, goal, now)
         session = prefs["session_minutes"] or 60
         session = min(120, max(min_minutes, round(session / step) * step))
-        slots, missing = suggest_slots(gaps, need * 60, session, prefs, max_slots, min_minutes, step)
+        # A goal counting times needs that many sessions of its usual length.
+        need_minutes = need * session if times else need * 60
+        slots, missing = suggest_slots(gaps, need_minutes, session, prefs, max_slots, min_minutes, step)
         taken += [(s["start"], s["end"]) for s in slots]
         plans.append({
             "goal": goal,
             "period_start": cur,
             "booked": booked,
-            "need_hours": need,
+            "need": need,  # in the goal's unit: hours or times
+            "need_hours": need_minutes / 60,
             "slots": slots,
+            "missing": math.ceil(missing / session - 1e-9) if times else missing / 60,
             "missing_hours": missing / 60,
             "free_hours": sum((b - a).total_seconds() for a, b in gaps) / 3600,
         })

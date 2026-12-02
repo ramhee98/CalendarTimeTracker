@@ -9,7 +9,7 @@ from utils import (
     sort_key_col, sortable_table,
 )
 from analysis import (
-    PERIODS, format_goal_amount, name_matches, goal_status_sort, goal_target_text, goal_target_value, is_tag_goal, period_label, slots_to_ics, suggest_goal_slots,
+    PERIODS, counts_times, format_goal_amount, name_matches, goal_status_sort, goal_target_text, goal_target_value, is_tag_goal, period_label, slots_to_ics, suggest_goal_slots,
 )
 
 st.set_page_config(page_title="Goals", layout="wide")
@@ -56,14 +56,16 @@ for g in goals:
 # --- Edit goals ---
 with st.expander("✏️ Edit goals", expanded=not goals):
     st.caption(
-        "**Min** = at least, **Max** = at most: hours for 📅 calendars, 🗂️ categories and 🔍 event names, number of "
-        "times for 🏷️ tags and 🔖 tag groups (e.g. ☕ Coffee · day · Max 2). Fill one or both. Add rows "
+        "**Min** = at least, **Max** = at most: hours for 📅 calendars and 🗂️ categories, number of "
+        "times for 🏷️ tags and 🔖 tag groups (e.g. ☕ Coffee · day · Max 2), hours or times for 🔍 event names "
+        "(**Count**, e.g. 🔍 Gym · week · times · Min 3). Fill one or both. Add rows "
         "at the bottom, delete by selecting a row and pressing Delete. Tag groups are edited on the Tags page."
     )
     editor_df = pd.DataFrame(
-        [{"target": target_label(g["type"], g["name"]), **{k: g[k] for k in ("period", "min", "max")}} for g in goals],
-        columns=["target", "period", "min", "max"],
-    ).astype({"target": "object", "period": "object", "min": "float", "max": "float"})
+        [{"target": target_label(g["type"], g["name"]), "period": g["period"],
+          "unit": "times" if counts_times(g) else "hours", "min": g["min"], "max": g["max"]} for g in goals],
+        columns=["target", "period", "unit", "min", "max"],
+    ).astype({"target": "object", "period": "object", "unit": "object", "min": "float", "max": "float"})
     edited = st.data_editor(
         editor_df,
         num_rows="dynamic",
@@ -78,10 +80,16 @@ with st.expander("✏️ Edit goals", expanded=not goals):
                      "🏷️ = a tag, 🔖 = a tag group from the Tags page",
             ),
             "period": st.column_config.SelectboxColumn("Per", options=list(PERIODS), required=True, default="week"),
+            "unit": st.column_config.SelectboxColumn(
+                "Count", options=["hours", "times"], default="hours",
+                help="Hours spent, or how many times. 🔍 Event names can count either (times = matching events, "
+                     "the same event in two calendars once); 📅 calendars and 🗂️ categories count hours, "
+                     "🏷️ tags and 🔖 tag groups always times.",
+            ),
             "min": st.column_config.NumberColumn("Min", min_value=0.0, step=0.5,
-                                                 help="Hours, or number of times for tags"),
+                                                 help="Hours or number of times, see Count"),
             "max": st.column_config.NumberColumn("Max", min_value=0.0, step=0.5,
-                                                 help="Hours, or number of times for tags"),
+                                                 help="Hours or number of times, see Count"),
         },
     )
 
@@ -115,9 +123,17 @@ with st.expander("✏️ Edit goals", expanded=not goals):
                 "min": None if pd.isna(row["min"]) else float(row["min"]),
                 "max": None if pd.isna(row["max"]) else float(row["max"]),
             }
+            unit = row["unit"] if isinstance(row["unit"], str) else ""
+            if goal_type == "event" and unit == "times":
+                goal["unit"] = "times"
+            # Calendars and categories count hours; tags always count times.
+            wrong_unit = goal_type in ("calendar", "category") and unit == "times"
             if goal["type"] != "event" and goal["name"] not in known_names[goal["type"]]:
                 problems.append(f"Row {i + 1}: no {GOAL_TYPE_LABELS[goal['type']][1].lower()} "
                                 f"named '{goal['name']}'.")
+            elif wrong_unit:
+                problems.append(f"Row {i + 1}: {GOAL_TYPE_LABELS[goal_type][1].lower()} goals count hours; "
+                                "only 🔍 event names can count times.")
             elif goal["min"] is None and goal["max"] is None:
                 problems.append(f"Row {i + 1}: set a min, a max or both.")
             elif goal["min"] is not None and goal["max"] is not None and goal["min"] > goal["max"]:
@@ -245,8 +261,8 @@ else:
     for p in plans:
         goal = p["goal"]
         name = goal["name"]
-        st.markdown(f"**{target_label(goal['type'], name)}** · {p['need_hours']:.1f}h to go "
-                    f"({p['booked']:.1f}h of {goal_target_text(goal)} booked "
+        st.markdown(f"**{target_label(goal['type'], name)}** · {format_goal_amount(goal, p['need'])} to go "
+                    f"({format_goal_amount(goal, p['booked'])} of {goal_target_text(goal)} booked "
                     f"{'for ' + period_label(goal['period'], p['period_start']) if plan == 'next' else 'so far'})")
         if p["slots"]:
             st.dataframe(sortable_table(pd.DataFrame([{
@@ -262,7 +278,7 @@ else:
             st.download_button(f"📥 Add to calendar (.ics) · {name}", slots_to_ics(items, now).encode("utf-8"),
                                re.sub(r"[^\w.-]+", "_", f"slots_{name}.ics"), "text/calendar", key=f"ics_{goal['type']}_{name}")
         if p["missing_hours"] > 1e-6:
-            st.warning(f"Not enough free time found for {p['missing_hours']:.1f}h"
+            st.warning(f"Not enough free time found for {format_goal_amount(goal, p['missing'])}"
                        + (f" (only {p['free_hours']:.1f}h free in total)." if p["free_hours"] < p["need_hours"]
                           else f" within {slot_settings['slots_max_per_goal']} suggestion(s): raise "
                                "Suggestions per goal in Settings → 💡 Free slots for more."))
@@ -282,7 +298,7 @@ for goal, r in results:
     c1.metric("Current streak", f"{r['streak']} {period}{'s' if r['streak'] != 1 else ''}")
     c2.metric("Hit rate", f"{r['met_count'] / r['history_count'] * 100:.0f}%" if r["history_count"] else "—",
               help=f"Complete {period}s that met the goal")
-    unit_suffix = "×" if is_tag_goal(goal) else "h"
+    unit_suffix = "×" if counts_times(goal) else "h"
     values = r["history"]["value"]
     c3.metric(f"Average per {period}", f"{values.mean():.1f}{unit_suffix}" if r["history_count"] else "—",
               help=f"Mean of the complete {period}s evaluated")
@@ -290,7 +306,7 @@ for goal, r in results:
               help=f"The middle {period}: half were higher, half lower. Unlike the average, one unusual "
                    f"{period} barely moves it.")
 
-    unit = "Times" if is_tag_goal(goal) else "Hours"
+    unit = "Times" if counts_times(goal) else "Hours"
     hist = r["history"].reset_index()
     hist["state"] = hist["met"].map({True: "Met", False: "Missed"})
     # Sleep and Oura activity goals show what's expected, as in the progress bars.

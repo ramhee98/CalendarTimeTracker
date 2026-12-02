@@ -9,7 +9,7 @@ from utils import (
 )
 from analysis import (
     clip_between, local_midnight, hours_by_period, period_label, goal_events, goal_target_text,
-    goal_periods_between, longest_run, is_tag_goal,
+    goal_periods_between, longest_run, is_tag_goal, counts_times,
 )
 
 st.set_page_config(page_title="Year in Review", layout="wide")
@@ -206,7 +206,7 @@ if goals:
             continue
         met = int(periods["met"].sum())
         best = longest_run(periods["met"])
-        unit = "×" if is_tag_goal(goal) else "h"
+        unit = "×" if counts_times(goal) else "h"
         period = goal["period"]
         rows.append({
             "Goal": f"{GOAL_TYPE_LABELS[goal['type']][0]} {goal['name']}",

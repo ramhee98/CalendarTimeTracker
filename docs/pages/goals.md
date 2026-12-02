@@ -11,7 +11,7 @@ Set targets and see whether you're living the week you intended, with free slots
 - **Targets**: a **Min**, a **Max** or both, e.g. "Sport ≥ 4h per week" or "Work ≤ 45h per week".
 - **What a goal counts**:
   - 📅 a **calendar** or 🗂️ a **category**: hours
-  - 🔍 an **event name**: hours of every event whose name matches, in any calendar, e.g. "🔍 Gym ≥ 3h per week" or "🔍 Piano ≥ 2h per week" without a calendar of their own. It matches like the [Search](search.md) page: part of the name, ignoring case, `*` as wildcard (`Z*rich`). Add one with **🔍 Event name target** below the table, then pick it as a target; the caption shows how many past events of the last 12 months match, so a typo stands out.
+  - 🔍 an **event name**: hours of every event whose name matches, in any calendar, e.g. "🔍 Piano ≥ 2h per week" without a calendar of its own, or with **Count: times** how many matching events there are, e.g. "🔍 Gym ≥ 3× per week" (an event counts when it starts; the same event in two calendars counts once). It matches like the [Search](search.md) page: part of the name, ignoring case, `*` as wildcard (`Z*rich`). Add one with **🔍 Event name target** below the table, then pick it as a target; the caption shows how many past events of the last 12 months match, so a typo stands out.
   - 🏷️ a **tag** or 🔖 a **tag group** from the [Tags](tags.md) page: how often it occurs, e.g. "☕ Coffee ≤ 2× per day" or "🧘 Meditation ≥ 5× per week". Tag names match the Tags page (variants merged, hidden tags left out); a tag group goal follows the group's current members and weights (with Flat White = 2, "☕ Coffee ≤ 4× per day" means 4 shots).
 - **Per day, week or month**: weeks run Monday–Sunday.
 - **Editing**: open **✏️ Edit goals** and pick the target from one list where every entry shows its type, so a calendar and a category with the same name can't be mixed up. Event name targets are added below the table first (before editing rows, since adding one resets unsaved edits). Goals are stored in `goals.json`.
@@ -31,6 +31,7 @@ Set targets and see whether you're living the week you intended, with free slots
 For every calendar, category or event name goal with a **Min** (except sleep and Oura activity goals) that booked events don't cover yet, the page suggests free slots that would close the gap:
 
 - in the rest of this day, week or month, or in the next one when the page shows **Next period**
+- for event name goals counting times, one slot of your usual session length per missing time
 - preferring the weekdays and hours you usually spend on that goal, spread over different days
 - with a reason for each slot, e.g. "Free, you often do this on Sundays and usually around 19:00"
 - as an **.ics download** per goal (or all at once) to import into your calendar app

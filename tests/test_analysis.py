@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from analysis import (
-    awake_factors, clip_to_range, evaluate_goal, find_overlaps, goal_events, goal_met, goal_periods_between,
+    awake_factors, clip_to_range, counts_times, evaluate_goal, format_goal_amount, goal_amount, find_overlaps, goal_events, goal_met, goal_periods_between,
     goal_status, goal_target_text, hours_by_period, is_all_day, keep_in_touch_status, long_event_mask,
     longest_run, name_matches, next_goal_status, next_period_start, occurrence_summary, occurrences_by_period,
     on_time_counts, on_wake_day, period_label, period_start, restore_bed_times, seen_gaps, shift_periods,
@@ -175,6 +175,30 @@ def test_event_goals_match_names_like_search():
                 ("Lunch", "2026-03-17 12:00", "2026-03-17 13:00", "Private"))
     assert goal_events(df, goal(type="event", name="gym"))["event_name"].tolist() == ["PureGym", "Gym class"]
     assert goal_events(df, goal(type="event", name="Pure*Gym")).shape[0] == 1
+
+
+def test_event_goals_counting_times():
+    g = goal(type="event", name="gym", unit="times", min=3.0)
+    df = events(("Gym", "2026-03-16 07:00", "2026-03-16 08:00", "Private"),
+                ("Gym", "2026-03-16 07:00", "2026-03-16 08:00", "Sport"),     # same event, other calendar
+                ("Gym", "2026-03-18 18:00", "2026-03-18 19:30", "Private"),
+                ("Gym", "2026-03-20 18:00", "2026-03-20 19:00", "Private"),
+                ("Gym", "2026-03-23 07:00", "2026-03-23 08:00", "Private"))
+    sub = goal_events(df, g)
+    assert counts_times(g) and not counts_times(goal(type="event", name="gym"))
+    assert not counts_times(goal(unit="times"))   # only event goals can count times
+    assert counts_times(goal(type="tag", name="☕ Coffee"))
+    assert goal_amount(g, sub, date(2026, 3, 16), date(2026, 3, 23)) == 3.0
+    # Done counts events that started before now.
+    assert goal_amount(g, sub, date(2026, 3, 16), date(2026, 3, 23), now=ts("2026-03-18 18:30")) == 2.0
+    assert goal_target_text(g) == "≥ 3×"
+    assert format_goal_amount(g, 2.0) == "2×"
+    assert goal_status(g, 1.0, 2.0) == ("behind", "⚠️ 1× short even with booked events")
+    assert next_goal_status(g, 1.0) == ("behind", "⚠️ 2× still to plan")
+    r = evaluate_goal(df, g, ts("2026-03-24 12:00"), history=4)
+    assert r["history"]["value"].tolist() == [3.0]
+    assert r["streak"] == 1
+    assert r["done"] == 1.0
 
 
 def test_evaluate_goal_history_and_streak():

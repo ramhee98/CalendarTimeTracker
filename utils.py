@@ -802,7 +802,8 @@ def _clean_number(value):
 
 
 def load_goals():
-    """Goals as a list of {type, name, period, min, max} dicts.
+    """Goals as a list of {type, name, period, min, max} dicts, plus
+    "unit": "times" for event goals counting events instead of hours.
 
     type: "calendar", "category", "event" (event names matching `name`
     as on the Search page), "tag" or "tag_group";
@@ -824,6 +825,8 @@ def load_goals():
             "min": _clean_number(g.get("min")),
             "max": _clean_number(g.get("max")),
         }
+        if goal["type"] == "event" and g.get("unit") == "times":
+            goal["unit"] = "times"
         if goal["name"] and goal["type"] in GOAL_TYPES \
                 and goal["period"] in PERIODS \
                 and (goal["min"] is not None or goal["max"] is not None):
