@@ -15,7 +15,7 @@ from utils import (
     default_view_index,
     load_calendar_urls, load_all_events, load_all_events_from_cache, parse_ics_from_url,
     select_month_range, fetch_and_parse_ics, render_accuracy_settings, apply_accuracy_settings,
-    build_events_df, events_frame, long_events_mask, run_parallel, load_goals, render_goal_progress, evaluate_goals, render_health_banner, load_tag_occurrences, load_tag_groups,
+    build_events_df, events_frame, long_events_mask, run_parallel, record_plan_snapshot, load_goals, render_goal_progress, evaluate_goals, render_health_banner, load_tag_occurrences, load_tag_groups,
 )
 from analysis import (
     clip_to_range, find_overlaps, union_hours, is_tag_goal,
@@ -667,6 +667,8 @@ else:
 
 # Mark main app as loaded
 st.session_state.main_app_loaded = True
+if all_events:
+    record_plan_snapshot()  # today's plan for the coming weeks (Weekly Review)
 
 if all_events:
     # Optional selector (only if JSON is used)

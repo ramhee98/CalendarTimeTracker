@@ -877,6 +877,8 @@ def load_events_for_page(page_key, kind="time", stop_if_empty=True):
     if not all_events and stop_if_empty:
         st.warning("No events available.")
         st.stop()
+    if kind == "time":
+        record_plan_snapshot()
     return all_events, source_type
 
 
@@ -1459,6 +1461,30 @@ def render_health_banner():
         names = ", ".join(failing[:3]) + (f" and {len(failing) - 3} more" if len(failing) > 3 else "")
         st.warning(f"🩺 {len(failing)} calendar(s) can't be fetched: {names}. Their cached events are still "
                    "used. Details on the Calendar Health page.")
+
+
+_PLAN_SNAPSHOT_KEY = None
+
+
+def record_plan_snapshot():
+    """Save what's booked per calendar for the next 4 weeks as today's plan
+    (plan_snapshots), once a day and again whenever the cache changed (after
+    a sync), for Planned vs Actual on the Weekly Review."""
+    global _PLAN_SNAPSHOT_KEY
+    from analysis import planned_hours
+    from plan_snapshots import record_plans
+
+    try:
+        today = date.today()
+        key = (today, _cache_state())
+        if key == _PLAN_SNAPSHOT_KEY:
+            return
+        events, _ = load_all_events_from_cache()
+        if events:
+            record_plans(planned_hours(build_events_df(events), today), today)
+        _PLAN_SNAPSHOT_KEY = key
+    except Exception as e:
+        print(f"[CalendarTimeTracker] Could not save the plan snapshot: {e}")
 
 
 # Goals that are behind show up in the banner once this much of their

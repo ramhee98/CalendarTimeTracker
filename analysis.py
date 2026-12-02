@@ -748,6 +748,23 @@ def booked_weeks(df, group_col, today, weeks_ahead=4, baseline_weeks=8, busy_rat
     return future, summary, typical_total, n_weeks
 
 
+# --- Planned vs actual (Weekly Review) ---
+
+def planned_hours(df, today, weeks_ahead=4):
+    """{week start: {calendar: hours}} booked for each of the `weeks_ahead`
+    weeks starting after `today` (weeks without events included, empty), to
+    save as the plan of those weeks (plan_snapshots)."""
+    first = next_period_start("week", period_start("week", today))
+    last = first + timedelta(weeks=weeks_ahead - 1)
+    out = {first + timedelta(weeks=i): {} for i in range(weeks_ahead)}
+    if df.empty:
+        return out
+    per_week = hours_by_period(df, "week", first, last, "calendar")
+    for week, row in per_week.iterrows():
+        out[week] = {str(c): round(float(h), 2) for c, h in row.items() if h > 0.005}
+    return out
+
+
 # --- Tag calendars (markers such as Oura tags) ---
 
 SUMMARY_UID_PREFIX = "oura-tag-summary-"

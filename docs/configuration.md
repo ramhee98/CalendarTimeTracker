@@ -93,6 +93,7 @@ These are written when you save something in the app, are ignored by git, and ca
 | `tag_groups.json` | Tag groups from the Tags page |
 | `social_analysis_settings.json` | People, aliases and filters of Social Analysis |
 | `sync_health.json` | Recorded calendar checks of the Calendar Health page (URLs shortened, without secrets) |
+| `plan_snapshots.json` | Hours booked per calendar for the coming weeks, saved once a day, for Planned vs Actual on the [Weekly Review](pages/weekly-review.md) |
 | `ai_responses_cache.json` | Saved AI Insights answers |
 | `data/*.csv` | The local event cache, one file per calendar URL |
 | `<file>.bak` | The previous version of a file saved on the Settings page |

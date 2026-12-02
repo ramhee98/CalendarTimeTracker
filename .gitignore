@@ -34,6 +34,8 @@ goals.json
 tag_groups.json
 sync_health.json
 sync_health.json.tmp
+plan_snapshots.json
+plan_snapshots.json.tmp
 
 # VS Code
 .vscode/

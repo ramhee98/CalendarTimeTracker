@@ -6,13 +6,16 @@ from utils import (
     load_events_for_page, build_events_df, render_accuracy_settings,
     select_group_mode, load_goals, load_tag_occurrences, load_tag_groups,
     load_app_settings, goal_estimate_kind, goal_frame, goal_estimate, goal_counted_frame, long_events_mask,
+    sleep_calendar_mask,
     sort_key_col, sortable_table, GOAL_TYPE_LABELS,
 )
 from analysis import (
     clip_between, local_midnight, period_start, period_label, typical_week,
     hours_by_period, goal_events, goal_status, goal_target_text,
     goal_amount, format_goal_amount, is_tag_goal, estimated_goal_status, goal_status_sort, goal_target_value,
+    is_oura_activity,
 )
+from plan_snapshots import PLAN_LEADS, first_snapshot, load_plans, plan_as_of
 
 st.set_page_config(page_title="Weekly Review", layout="wide")
 st.title("🗓️ Weekly Review")
@@ -195,6 +198,101 @@ if weekly_goals:
             st.caption(note)
     st.caption("Daily and monthly goals and goal history are on the Goals page.")
 
+# --- Planned vs actual ---
+st.subheader("📋 Planned vs Actual")
+plans = load_plans()
+lead = st.radio(
+    "Planned as of", PLAN_LEADS, horizontal=True, key="review_plan_lead",
+    format_func={0: "Just before the week", 7: "1 week before", 14: "2 weeks before"}.get,
+    help="What was booked for the week at that point, from the plans saved once a day when you open the app.",
+)
+# Sleep and Oura activity are recorded after the fact, so they're never planned.
+recorded_after = set(df.loc[sleep_calendar_mask(df, accuracy), "calendar"]) | {
+    c for c, events in df.groupby("calendar") if is_oura_activity(events)}
+group_of = df.groupby("calendar")["group"].first().to_dict()
+
+
+def by_group(hours):
+    """{calendar: hours} -> hours per group, without calendars recorded after the fact."""
+    series = pd.Series({c: h for c, h in hours.items() if c not in recorded_after}, dtype=float)
+    return series.groupby(lambda c: group_of.get(c, c)).sum() if not series.empty else series
+
+
+def actual_hours(ws):
+    actual = hours_by_period(df, "week", ws, ws, "calendar")
+    return actual.iloc[0].to_dict() if not actual.empty else {}
+
+
+plan_date, planned = plan_as_of(plans, week, lead)
+plan_lines = []
+if planned is None:
+    since = first_snapshot(plans)
+    if since is None:
+        st.info("No plans recorded yet. From now on, what's booked for the next 4 weeks is saved once a day when "
+                "you open the app (and after every sync), so you can compare a week with its plan once it's over.")
+    else:
+        # The first Monday at least `lead` days (1 for "just before") after the first plan.
+        earliest = since + timedelta(days=max(lead, 1))
+        first_planned = earliest if earliest.weekday() == 0 else period_start("week", earliest) + timedelta(days=7)
+        st.info(f"No plan recorded for this week {'that early' if lead else 'before it started'}. Plans are saved "
+                f"since {since:%d %b %Y}; the first week with one is {week_title(first_planned)}.")
+else:
+    plan_g, actual_g = by_group(planned), by_group(actual_hours(week))
+    rows_pa = sorted(set(plan_g.index) | set(actual_g.index), key=lambda g: -actual_g.get(g, 0.0))
+    pa = pd.DataFrame({group_label: rows_pa,
+                       "Planned": [round(float(plan_g.get(g, 0.0)), 1) for g in rows_pa],
+                       "Actual": [round(float(actual_g.get(g, 0.0)), 1) for g in rows_pa]})
+    pa = pa[(pa["Planned"] > 0) | (pa["Actual"] > 0)]
+    pa["Δ h"] = (pa["Actual"] - pa["Planned"]).round(1)
+    pa["Δ %"] = [f"{(a - p) / p * 100:+.0f}%" if p > 0 else "unplanned" for p, a in zip(pa["Planned"], pa["Actual"])]
+    pa[sort_key_col("Δ %")] = [(a - p) / p * 100 if p > 0 else float("inf") for p, a in zip(pa["Planned"], pa["Actual"])]
+    planned_total, actual_total = float(plan_g.sum()), float(actual_g.sum())
+    p1, p2, p3 = st.columns(3)
+    p1.metric("Planned", f"{planned_total:.1f}h", help=f"Booked as of {plan_date:%a %d %b %Y}")
+    p2.metric("Actual" + (" (incl. still booked)" if week == this_week else ""), f"{actual_total:.1f}h",
+              delta=f"{actual_total - planned_total:+.1f}h"
+                    + (f" ({(actual_total - planned_total) / planned_total * 100:+.0f}%)" if planned_total else ""),
+              delta_color="off")
+    p3.metric("Plan saved on", f"{plan_date:%a %d %b}")
+    st.dataframe(sortable_table(pa), use_container_width=True, hide_index=True)
+    plan_lines = [f"Planned {planned_total:.1f}h (as of {plan_date:%d %b}), actual {actual_total:.1f}h "
+                  f"({actual_total - planned_total:+.1f}h)"]
+    plan_lines += [f"{r[group_label]}: planned {r['Planned']:.1f}h, actual {r['Actual']:.1f}h ({r['Δ %']})"
+                   for _, r in pa.sort_values("Δ h", key=abs, ascending=False).head(5).iterrows()
+                   if abs(r["Δ h"]) >= 0.5]
+
+# How plans usually turn out: the last 12 weeks up to this one with a plan.
+trend = []
+for i in range(12):
+    ws = week - timedelta(weeks=i)
+    if ws > this_week:
+        continue
+    _, p = plan_as_of(plans, ws, lead)
+    if p is not None:
+        trend.append({"week": period_label("week", ws), "Planned": float(by_group(p).sum()),
+                      "Actual": float(by_group(actual_hours(ws)).sum())})
+if len(trend) >= 2:
+    trend_df = pd.DataFrame(trend[::-1])
+    st.altair_chart(
+        alt.Chart(trend_df.melt(id_vars="week", var_name="series", value_name="hours")).mark_bar().encode(
+            x=alt.X("week:N", title="", sort=None),
+            y=alt.Y("hours:Q", title="Hours"),
+            xOffset=alt.XOffset("series:N", sort=["Planned", "Actual"]),
+            color=alt.Color("series:N", title="", scale=alt.Scale(domain=["Planned", "Actual"],
+                                                                 range=["#bbbbbb", "#1f77b4"])),
+            tooltip=["week:N", "series:N", alt.Tooltip("hours:Q", format=".1f")],
+        ).properties(height=240),
+        use_container_width=True,
+    )
+    planned_sum = trend_df["Planned"].sum()
+    if planned_sum > 0:
+        ratio = trend_df["Actual"].sum() / planned_sum - 1
+        st.caption(f"Over these {len(trend_df)} weeks, weeks ended **{abs(ratio) * 100:.0f}% "
+                   f"{'above' if ratio >= 0 else 'below'}** what was planned "
+                   f"({trend_df['Actual'].sum():.0f}h vs {planned_sum:.0f}h).")
+st.caption("Sleep and Oura activity calendars are left out, since they're recorded after the fact. Planned hours "
+           "follow the ⚖️ Data accuracy rules in place when the plan was saved.")
+
 # --- Day by day ---
 st.subheader("Day by Day")
 day_rows = []
@@ -250,6 +348,8 @@ if change_lines and n_weeks:
     md += ["", "## Biggest changes", ""] + [f"- {line.replace('**', '')}" for line in change_lines]
 if goal_lines:
     md += ["", "## Weekly goals", ""] + [f"- {line}" for line in goal_lines]
+if plan_lines:
+    md += ["", "## Planned vs actual", ""] + [f"- {line}" for line in plan_lines]
 md += ["", "## Next week", "", f"Booked so far: {next_total:.1f}h" + (f" (typical {typical_total:.1f}h)" if typical_total else "")]
 
 st.download_button(
