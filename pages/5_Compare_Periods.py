@@ -62,6 +62,16 @@ df["group"] = df[group_mode]
 
 # --- Preset helpers ---
 today = date.today()
+this_monday = today - timedelta(days=today.weekday())
+
+
+def a_year_earlier(d):
+    """The same day a year earlier (28 Feb for 29 Feb)."""
+    try:
+        return d.replace(year=d.year - 1)
+    except ValueError:
+        return d.replace(year=d.year - 1, day=28)
+
 
 presets = {
     "This week vs last week": {
@@ -86,6 +96,31 @@ presets = {
         ),
         "b_start": today.replace(day=1),
         "b_end": today,
+    },
+    # Complete weeks, so neither side has a week still in progress.
+    "Last 4 weeks vs the 4 weeks before": {
+        "a_start": this_monday - timedelta(weeks=8),
+        "a_end": this_monday - timedelta(weeks=4, days=1),
+        "b_start": this_monday - timedelta(weeks=4),
+        "b_end": this_monday - timedelta(days=1),
+    },
+    "Last 30 days vs the 30 days before": {
+        "a_start": today - timedelta(days=59),
+        "a_end": today - timedelta(days=30),
+        "b_start": today - timedelta(days=29),
+        "b_end": today,
+    },
+    "This year to date vs same period last year": {
+        "a_start": date(today.year - 1, 1, 1),
+        "a_end": a_year_earlier(today),
+        "b_start": date(today.year, 1, 1),
+        "b_end": today,
+    },
+    "Last year vs the year before": {
+        "a_start": date(today.year - 2, 1, 1),
+        "a_end": date(today.year - 2, 12, 31),
+        "b_start": date(today.year - 1, 1, 1),
+        "b_end": date(today.year - 1, 12, 31),
     },
     "Custom": None,
 }
@@ -182,6 +217,10 @@ m3.metric(
     f"{total_b / days_b:.1f}h",
     delta=f"{total_b / days_b - total_a / days_a:+.1f}h vs Period A",
 )
+# A leap year (366 vs 365 days) is close enough.
+if max(days_a, days_b) / min(days_a, days_b) > 1.01:
+    st.caption(f"Period A has {days_a} days and period B {days_b}, so totals aren't directly comparable: "
+               "compare the hours per day, or pick a preset with periods of the same length.")
 
 # --- Side-by-side bar chart ---
 st.subheader(f"Hours by {group_mode.title()}")
