@@ -1,89 +1,41 @@
 import streamlit as st
-import re
-from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, drop_free_events, render_health_banner
 import pandas as pd
+import altair as alt
+from utils import (
+    load_events_for_page, build_events_df, render_accuracy_settings, select_group_mode, select_month_range,
+)
+from analysis import (
+    WEEKDAY_ABBR, clip_to_range, name_matches, occurrence_summary, occurrences_by_period, period_label,
+)
 
 st.set_page_config(page_title="Search Events", layout="wide")
 st.title("🔍 Search Events")
-render_health_banner()
-st.caption("Search for events by name and filter by calendar or category.")
+st.caption("Search for events by name and see how often and when they happen.")
 
-# Add performance improvements
-if "search_loaded" not in st.session_state:
-    st.session_state.search_loaded = False
+all_events, source_type = load_events_for_page("search")
+accuracy = render_accuracy_settings("search")
+with st.spinner("Processing calendar data..."):
+    # Real start and end times: sleep isn't moved to its wake-up day here.
+    df = build_events_df(all_events, accuracy, wake_day=False)
 
-# --- Cache management ---
-col1, col2, col3 = st.columns([2, 1, 1])
-with col2:
-    if st.button("⚡ Quick Load", help="Load instantly from local cache"):
-        st.session_state.search_loaded = False
-        st.session_state.force_refresh_search = False
-        st.rerun()
-with col3:
-    if st.button("🔄 Sync Calendars", help="Fetch latest data from calendar URLs"):
-        clear_event_caches()
-        st.session_state.search_loaded = False
-        st.session_state.force_refresh_search = True
-        st.rerun()
-
-# --- Load events - from cache (instant) or URLs (on refresh) ---
-force_refresh = st.session_state.get("force_refresh_search", False)
-if force_refresh:
-    st.session_state.force_refresh_search = False
-    with st.spinner("Fetching latest calendar data from URLs..."):
-        all_events, source_type = load_all_events()
-else:
-    with st.spinner("Loading calendar data from cache..."):
-        all_events, source_type = load_all_events_from_cache()
-        if not all_events:
-            with st.spinner("No cache found, fetching from URLs..."):
-                all_events, source_type = load_all_events()
-
-if not all_events:
+if df.empty:
     st.warning("No events available.")
     st.stop()
 
-# Mark as loaded
-st.session_state.search_loaded = True
-
-with st.spinner("Processing calendar data..."):
-    df = pd.DataFrame(all_events)
-    df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-    df = normalize_time(df, tz="local")
-    df = drop_free_events(df)
-
-# --- View selector like app.py ---
-if source_type == "json":
-    group_mode = st.selectbox(
-        "View data by",
-        options=["calendar", "category"],
-        index=default_view_index(),
-        format_func=str.title,
-        key="search_view_mode"
-    )
-else:
-    group_mode = "calendar"
-
+group_mode = select_group_mode(source_type, "search_view_mode")
 df["group"] = df[group_mode]
 
 # --- Select date range ---
 with st.spinner("Applying date filters..."):
     start_date, end_date = select_month_range(df)
-
-    # Filter by date range
-    df = df[
-        ((df["start"].dt.date >= start_date) & (df["start"].dt.date <= end_date)) |
-        ((df["end"].dt.date >= start_date) & (df["end"].dt.date <= end_date)) |
-        ((df["start"].dt.date <= start_date) & (df["end"].dt.date >= end_date))
-    ]
+    df = clip_to_range(df, start_date, end_date)
 
 # --- Search functionality ---
 st.subheader("Search")
 
-# Get unique values for filter based on group_mode
 filter_column = group_mode  # "calendar" or "category"
-filter_label = group_mode.title()  # "Calendar" or "Category"
-available_options = sorted(df[filter_column].unique().tolist())
+filter_label = group_mode.title()
+available_options = sorted(df[filter_column].dropna().unique().tolist())
 
 col1, col2 = st.columns([2, 1])
 with col1:
@@ -100,63 +52,113 @@ with col2:
         help=f"Leave empty to search all {filter_label.lower()}s"
     )
 
-if search_query:
-    # Convert wildcard pattern to regex
-    # Escape special regex characters except *, then convert * to .*
-    pattern = re.escape(search_query).replace(r'\*', '.*')
-    
-    # Filter events matching the pattern (case-insensitive)
-    # Pattern matches anywhere in the event name
-    mask = df["event_name"].str.contains(pattern, case=False, na=False, regex=True)
-    matching_events = df[mask].copy()
-    
-    # Apply filter if any options are selected
-    if selected_options:
-        matching_events = matching_events[matching_events[filter_column].isin(selected_options)]
-    
-    if matching_events.empty:
-        filter_msg = f" in selected {filter_label.lower()}(s)" if selected_options else ""
-        st.info(f"No events found matching '{search_query}'{filter_msg}")
-    else:
-        # Sort by start time (most recent first)
-        matching_events = matching_events.sort_values("start", ascending=False)
-        
-        # Calculate total time
-        total_hours = matching_events["duration_hours"].sum()
-        total_events = len(matching_events)
-        
-        # Display summary
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.metric("Matching Events", total_events)
-        with col2:
-            st.metric("Total Hours", f"{total_hours:.2f}")
-        with col3:
-            avg_duration = total_hours / total_events if total_events > 0 else 0
-            st.metric("Avg Duration", f"{avg_duration:.2f} hrs")
-        
-        # Prepare display dataframe
-        display_df = matching_events[[
-            "event_name", "calendar", "category", "start", "end", "duration_hours"
-        ]].copy()
-        
-        # Format datetime columns for display
-        display_df["start"] = display_df["start"].dt.strftime("%Y-%m-%d %H:%M")
-        display_df["end"] = display_df["end"].dt.strftime("%Y-%m-%d %H:%M")
-        display_df["duration_hours"] = display_df["duration_hours"].round(2)
-        
-        # Rename columns for display
-        display_df.columns = ["Event Name", "Calendar", "Category", "Start", "End", "Duration (hrs)"]
-        
-        st.dataframe(display_df, use_container_width=True)
-        
-        # Download button for search results
-        csv = display_df.to_csv(index=False).encode("utf-8")
-        st.download_button(
-            "Download Search Results as CSV",
-            csv,
-            f"search_results_{search_query}.csv",
-            "text/csv"
-        )
-else:
+if not search_query.strip():
     st.info("Enter an event name above to search.")
+    st.stop()
+
+matching_events = df[name_matches(df["event_name"], search_query)].copy()
+if selected_options:
+    matching_events = matching_events[matching_events[filter_column].isin(selected_options)]
+
+if matching_events.empty:
+    filter_msg = f" in selected {filter_label.lower()}(s)" if selected_options else ""
+    st.info(f"No events found matching '{search_query}'{filter_msg}")
+    if accuracy.get("long_events") == "exclude":
+        st.caption("All-day and multi-day events are excluded (⚖️ Data accuracy in the sidebar).")
+    st.stop()
+
+matching_events = matching_events.sort_values("start", ascending=False)
+today = pd.Timestamp.now(tz=matching_events["start"].dt.tz).date()
+
+# --- Summary ---
+total_hours = matching_events["duration_hours"].sum()
+total_events = len(matching_events)
+summary = occurrence_summary(matching_events, today)
+
+c1, c2, c3 = st.columns(3)
+c1.metric("Matching Events", total_events)
+c2.metric("Total Hours", f"{total_hours:.2f}")
+c3.metric("Avg Duration", f"{total_hours / total_events:.2f} hrs")
+
+
+def days_text(days):
+    if days is None:
+        return "—"
+    return "today" if days == 0 else f"{days} day{'s' if days != 1 else ''}"
+
+
+c1, c2, c3, c4 = st.columns(4)
+last_text = "—"
+if summary["last"]:
+    last_text = "today" if summary["days_since"] == 0 else f"{days_text(summary['days_since'])} ago"
+c1.metric("Last time", last_text, help=f"{summary['last']:%a %d.%m.%Y}" if summary["last"] else None)
+c2.metric("Next booked", f"{summary['next']:%a %d.%m.%Y}" if summary["next"] else "—",
+          help="The first matching event after today within the date range")
+c3.metric("Usual gap", f"every {days_text(summary['usual_gap'])}" if summary["usual_gap"] else "—",
+          help="Median number of days between days with a matching event, up to today")
+c4.metric("Longest gap", days_text(summary["longest_gap"]),
+          help="Most days between two days with a matching event, up to today")
+
+# --- Over time ---
+st.subheader("Over Time")
+period = st.radio("Per", ["week", "month"], index=0 if (end_date - start_date).days <= 180 else 1,
+                  horizontal=True, format_func=str.title, key="search_period")
+per_period = occurrences_by_period(matching_events, period, start_date, end_date).reset_index()
+per_period["label"] = [period_label(period, d) for d in per_period["period_start"]]
+measure = st.radio("Show", ["events", "hours"], horizontal=True, format_func=str.title, key="search_measure")
+chart = alt.Chart(per_period).mark_bar().encode(
+    x=alt.X("label:N", title=period.title(), sort=None, axis=alt.Axis(labelAngle=-45)),
+    y=alt.Y(f"{measure}:Q", title=measure.title()),
+    tooltip=[alt.Tooltip("label:N", title=period.title()),
+             alt.Tooltip("events:Q", title="Events"),
+             alt.Tooltip("hours:Q", title="Hours", format=".1f")],
+).properties(height=260)
+st.altair_chart(chart, use_container_width=True)
+active = int((per_period["events"] > 0).sum())
+st.caption(f"In {active} of {len(per_period)} {period}s, on average "
+           f"{per_period['events'].mean():.1f} events and {per_period['hours'].mean():.1f}h per {period}. "
+           "Events count in the period they start in; hours are split at period boundaries.")
+
+# --- When ---
+st.subheader("When (Weekday × Hour)")
+when = pd.DataFrame({
+    "weekday": matching_events["start"].dt.weekday.map(lambda d: WEEKDAY_ABBR[d]),
+    "hour": matching_events["start"].dt.hour,
+})
+when = when.groupby(["weekday", "hour"]).size().reset_index(name="events")
+heatmap = alt.Chart(when).mark_rect().encode(
+    x=alt.X("hour:O", title="Start hour", scale=alt.Scale(domain=list(range(24)))),
+    y=alt.Y("weekday:N", title="", sort=WEEKDAY_ABBR, scale=alt.Scale(domain=WEEKDAY_ABBR)),
+    color=alt.Color("events:Q", title="Events", scale=alt.Scale(scheme="orangered")),
+    tooltip=["weekday:N", "hour:O", "events:Q"],
+).properties(height=230)
+st.altair_chart(heatmap, use_container_width=True)
+st.caption("Number of matching events by the weekday and hour they start.")
+
+# --- Matching events ---
+st.subheader("Matching Events")
+display_df = pd.DataFrame({
+    "Event Name": matching_events["event_name"],
+    "Calendar": matching_events["calendar"],
+    "Category": matching_events["category"],
+    "Start": matching_events["start"].dt.tz_localize(None),
+    "End": matching_events["end"].dt.tz_localize(None),
+    "Duration (hrs)": matching_events["duration_hours"].round(2),
+})
+st.dataframe(display_df, use_container_width=True, hide_index=True, column_config={
+    "Start": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
+    "End": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
+})
+if accuracy.get("long_events") != "include":
+    st.caption("Durations follow ⚖️ Data accuracy in the sidebar; only the part inside the date range counts.")
+else:
+    st.caption("Only the part of an event inside the date range counts.")
+
+csv = display_df.assign(Start=display_df["Start"].dt.strftime("%Y-%m-%d %H:%M"),
+                       End=display_df["End"].dt.strftime("%Y-%m-%d %H:%M"))
+st.download_button(
+    "Download Search Results as CSV",
+    csv.to_csv(index=False).encode("utf-8"),
+    f"search_results_{search_query}.csv",
+    "text/csv"
+)

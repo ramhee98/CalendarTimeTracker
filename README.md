@@ -19,7 +19,7 @@ All data stays on your machine. The only optional external service is OpenAI, us
 **Explore**
 - 📈 [Trends](docs/pages/trends.md): hours per calendar or category over weeks and months
 - ⚖️ [Compare Periods](docs/pages/compare-periods.md): two date ranges side by side with deltas
-- 🔍 [Search](docs/pages/search.md): find events by name, with totals and CSV export
+- 🔍 [Search](docs/pages/search.md): find events by name, how often and when they happen, with CSV export
 - 👥 [Social Analysis](docs/pages/social-analysis.md): who you spend time with, and how often you meet
 - 🏷️ [Tags](docs/pages/tags.md): counts, trends and patterns of habit tags (☕ Coffee, 🍺 Beer, …) from tag calendars such as Oura tags
 - 🧠 [AI Insights](docs/pages/ai-insights.md): natural-language analysis of your time by ChatGPT

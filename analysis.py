@@ -303,6 +303,52 @@ def hours_by_period(df, period, first, last, group_col=None):
     return out
 
 
+# --- Event names (Search, event goals) ---
+
+def name_pattern(query):
+    """Regex for a name search where `*` is a wildcard ("Z*rich")."""
+    return re.escape(query.strip()).replace(r"\*", ".*")
+
+
+def name_matches(names, query):
+    """True for names containing `query` (ignoring case, `*` = wildcard)."""
+    if not str(query).strip():
+        return pd.Series(False, index=names.index)
+    return names.astype(str).str.contains(name_pattern(query), case=False, na=False, regex=True)
+
+
+def occurrences_by_period(df, period, first, last):
+    """Events (by their start day) and hours per day/week/month from the
+    period containing `first` to the one containing `last`, periods without
+    events included. Indexed by period start, columns `events` and `hours`."""
+    hours = hours_by_period(df, period, first, last)
+    if hours.empty:
+        return pd.DataFrame(columns=["events", "hours"])
+    starts = df["start"].dt.date.map(lambda d: period_start(period, d)) if not df.empty else pd.Series(dtype=object)
+    events = starts.value_counts().reindex(hours.index, fill_value=0)
+    return pd.DataFrame({"events": events.astype(int).values, "hours": hours["hours"].values},
+                        index=hours.index)
+
+
+def occurrence_summary(df, today):
+    """When events happen: first and last day so far, the next one booked,
+    days since the last one, number of days with an event and the median and
+    longest gap in days between those days (None where unknown)."""
+    days = sorted(set(df["start"].dt.date)) if not df.empty else []
+    past = [d for d in days if d <= today]
+    future = [d for d in days if d > today]
+    gaps = [(b - a).days for a, b in zip(past, past[1:])]
+    return {
+        "first": past[0] if past else None,
+        "last": past[-1] if past else None,
+        "next": future[0] if future else None,
+        "days_since": (today - past[-1]).days if past else None,
+        "days": len(past),
+        "usual_gap": int(round(float(pd.Series(gaps).median()))) if gaps else None,
+        "longest_gap": max(gaps) if gaps else None,
+    }
+
+
 # --- Keep in touch (people goals, Social Analysis) ---
 
 KEEP_IN_TOUCH_SOON = 0.75  # share of the target after which a person is "due soon"
