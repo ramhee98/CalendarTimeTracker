@@ -70,6 +70,13 @@ Use the calendar's iCal address (in Google Calendar: *Secret address in iCal for
 
 Contributions are welcome! Please fork the repository, create a new branch for your changes, and submit a pull request.
 
+The time-accounting helpers in `analysis.py` have tests:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).

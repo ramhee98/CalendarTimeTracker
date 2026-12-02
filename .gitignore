@@ -10,6 +10,7 @@ build/
 venv/
 env/
 pip-wheel-metadata/
+.pytest_cache/
 *.log
 
 # Streamlit

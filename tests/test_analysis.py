@@ -1,0 +1,261 @@
+"""Tests for the pure pandas helpers in analysis.py (no Streamlit, no files)."""
+from datetime import date
+
+import pandas as pd
+import pytest
+
+from analysis import (
+    awake_factors, clip_to_range, evaluate_goal, find_overlaps, goal_events, goal_met, goal_periods_between,
+    goal_status, goal_target_text, hours_by_period, is_all_day, keep_in_touch_status, long_event_mask,
+    longest_run, name_matches, next_goal_status, next_period_start, occurrence_summary, occurrences_by_period,
+    on_time_counts, on_wake_day, period_label, period_start, restore_bed_times, seen_gaps, shift_periods,
+    union_hours, usual_gap_days,
+)
+
+TZ = "Europe/Zurich"
+
+
+def ts(text):
+    return pd.Timestamp(text, tz=TZ)
+
+
+def events(*rows, **extra):
+    """Events DataFrame from (name, start, end[, calendar]) tuples, as the pages build it."""
+    records = []
+    for row in rows:
+        name, start, end = row[:3]
+        calendar = row[3] if len(row) > 3 else "Work"
+        records.append({"event_name": name, "start": ts(start), "end": ts(end), "calendar": calendar,
+                        "category": extra.get("category", "Main")})
+    df = pd.DataFrame(records, columns=["event_name", "start", "end", "calendar", "category"])
+    if not df.empty:
+        df["start"] = pd.to_datetime(df["start"]).dt.tz_convert(TZ)
+        df["end"] = pd.to_datetime(df["end"]).dt.tz_convert(TZ)
+    df["duration_hours"] = (df["end"] - df["start"]).dt.total_seconds() / 3600
+    return df
+
+
+def all_day(name, first, days, calendar="Travel"):
+    """An all-day event as calendar_store stores it: whole days from noon UTC."""
+    start = pd.Timestamp(f"{first} 12:00", tz="UTC")
+    end = start + pd.Timedelta(days=days)
+    return pd.DataFrame([{"event_name": name, "start": start.tz_convert(TZ), "end": end.tz_convert(TZ),
+                          "calendar": calendar, "category": "Main", "duration_hours": days * 24.0}])
+
+
+# --- Periods ---
+
+@pytest.mark.parametrize("period, day, expected", [
+    ("day", date(2026, 3, 18), date(2026, 3, 18)),
+    ("week", date(2026, 3, 18), date(2026, 3, 16)),   # Wednesday -> Monday
+    ("week", date(2026, 3, 16), date(2026, 3, 16)),
+    ("month", date(2026, 3, 18), date(2026, 3, 1)),
+])
+def test_period_start(period, day, expected):
+    assert period_start(period, day) == expected
+
+
+def test_next_period_start_and_shift():
+    assert next_period_start("month", date(2026, 1, 1)) == date(2026, 2, 1)
+    assert next_period_start("month", date(2026, 12, 1)) == date(2027, 1, 1)
+    assert next_period_start("week", date(2026, 3, 16)) == date(2026, 3, 23)
+    assert shift_periods("month", date(2026, 3, 1), -3) == date(2025, 12, 1)
+    assert shift_periods("week", date(2026, 3, 16), 2) == date(2026, 3, 30)
+
+
+def test_period_label_uses_iso_weeks():
+    assert period_label("week", date(2026, 12, 28)) == "2026-W53"
+    assert period_label("week", date(2024, 12, 30)) == "2025-W01"
+    assert period_label("month", date(2026, 3, 1)) == "2026-03"
+
+
+# --- Clipping and hours per period ---
+
+def test_hours_by_period_splits_events_at_midnight_and_fills_empty_days():
+    df = events(("Late", "2026-03-16 22:00", "2026-03-17 02:00"))
+    out = hours_by_period(df, "day", date(2026, 3, 16), date(2026, 3, 18))
+    assert out["hours"].tolist() == [2.0, 2.0, 0.0]
+
+
+def test_hours_by_period_by_group():
+    df = events(("A", "2026-03-16 09:00", "2026-03-16 10:00", "Work"),
+                ("B", "2026-03-24 09:00", "2026-03-24 11:00", "Sport"))
+    out = hours_by_period(df, "week", date(2026, 3, 16), date(2026, 3, 29), "calendar")
+    assert out.loc[date(2026, 3, 16), "Work"] == 1.0
+    assert out.loc[date(2026, 3, 23), "Sport"] == 2.0
+    assert out.loc[date(2026, 3, 23), "Work"] == 0.0
+
+
+def test_clip_to_range_counts_only_the_part_inside_across_dst():
+    # DST starts on 29 March 2026: that day has 23 hours in Zurich.
+    df = events(("Trip", "2026-03-28 00:00", "2026-03-31 00:00"))
+    out = clip_to_range(df, date(2026, 3, 29), date(2026, 3, 29))
+    assert out["duration_hours"].iloc[0] == pytest.approx(23.0)
+
+
+# --- Long events, overlaps ---
+
+def test_is_all_day_and_long_event_mask():
+    df = pd.concat([all_day("Trip", "2026-03-10", 3),
+                    events(("Meeting", "2026-03-10 09:00", "2026-03-10 10:00")),
+                    events(("Hike", "2026-03-11 06:00", "2026-03-12 00:00"))], ignore_index=True)
+    assert is_all_day(df["start"], df["end"]).tolist() == [True, False, False]
+    assert long_event_mask(df, max_hours=16).tolist() == [True, False, True]
+
+
+def test_find_overlaps_and_union_hours():
+    df = events(("A", "2026-03-16 09:00", "2026-03-16 11:00", "Work"),
+                ("B", "2026-03-16 10:00", "2026-03-16 12:00", "Private"),
+                ("C", "2026-03-16 13:00", "2026-03-16 14:00", "Work"))
+    pairs = find_overlaps(df)
+    assert len(pairs) == 1
+    assert pairs.iloc[0]["overlap_hours"] == 1.0
+    assert {pairs.iloc[0]["event_a"], pairs.iloc[0]["event_b"]} == {"A", "B"}
+    assert union_hours(df) == 4.0
+
+
+def test_awake_factors_takes_out_the_nights_of_a_trip():
+    # A 3-day all-day trip spans 2 nights of 8h: 56 of 72 hours count.
+    trip = all_day("Trip", "2026-06-10", 3)
+    assert awake_factors(trip, night_hours=8.0).iloc[0] == pytest.approx(56 / 72)
+    # A daytime event overlaps no night.
+    day = events(("Day out", "2026-06-10 07:00", "2026-06-10 23:00"))
+    assert awake_factors(day, night_hours=8.0).iloc[0] == pytest.approx(1.0)
+
+
+# --- Sleep on the wake-up day ---
+
+def test_on_wake_day_moves_a_night_to_its_wake_up_day_and_back():
+    df = events(("Sleep", "2026-03-15 23:00", "2026-03-16 07:00", "Sleep"))
+    moved = on_wake_day(df)
+    assert moved["start"].iloc[0] == ts("2026-03-16 00:00")
+    # Sunday night counts fully on Monday, in Monday's week.
+    week = hours_by_period(moved, "week", date(2026, 3, 9), date(2026, 3, 22))
+    assert week["hours"].tolist() == [0.0, pytest.approx(8.0)]
+    back = restore_bed_times(moved)
+    assert back["start"].iloc[0] == ts("2026-03-15 23:00")
+    assert back["hours_factor"].iloc[0] == pytest.approx(1.0)
+
+
+# --- Goals ---
+
+def goal(**kw):
+    return {"type": "calendar", "name": "Sport", "period": "week", "min": None, "max": None, **kw}
+
+
+def test_goal_met_and_target_text():
+    assert goal_met(goal(min=4.0), 4.0)
+    assert not goal_met(goal(min=4.0), 3.9)
+    assert not goal_met(goal(max=2.0), 2.5)
+    assert goal_target_text(goal(min=1.0, max=8.0)) == "1–8h"
+    assert goal_target_text(goal(type="tag", name="☕ Coffee", max=2.0)) == "≤ 2×"
+
+
+@pytest.mark.parametrize("g, done, booked, key", [
+    (goal(min=4.0), 4.0, 4.0, "met"),
+    (goal(min=4.0), 2.0, 4.5, "on_track"),
+    (goal(min=4.0), 1.0, 2.0, "behind"),
+    (goal(max=2.0), 2.5, 2.5, "over"),
+    (goal(max=2.0), 1.0, 3.0, "at_risk"),
+    (goal(max=2.0), 1.0, 1.5, "met"),
+])
+def test_goal_status(g, done, booked, key):
+    assert goal_status(g, done, booked)[0] == key
+
+
+def test_next_goal_status():
+    assert next_goal_status(goal(min=4.0), 1.5) == ("behind", "⚠️ 2.5h still to plan")
+    assert next_goal_status(goal(min=4.0), 4.0)[0] == "on_track"
+    assert next_goal_status(goal(min=4.0), 1.0, expected=4.5)[1] == "📈 On track (estimated)"
+
+
+def test_event_goals_match_names_like_search():
+    df = events(("PureGym", "2026-03-16 07:00", "2026-03-16 08:00", "Private"),
+                ("Gym class", "2026-03-17 07:00", "2026-03-17 08:30", "Sport"),
+                ("Lunch", "2026-03-17 12:00", "2026-03-17 13:00", "Private"))
+    assert goal_events(df, goal(type="event", name="gym"))["event_name"].tolist() == ["PureGym", "Gym class"]
+    assert goal_events(df, goal(type="event", name="Pure*Gym")).shape[0] == 1
+
+
+def test_evaluate_goal_history_and_streak():
+    # Sport 2h in each of the 3 weeks before the week of 23 March, then nothing.
+    df = events(*[("Run", f"2026-03-{d:02d} 18:00", f"2026-03-{d:02d} 20:00", "Sport") for d in (2, 9, 16)],
+                ("Work", "2026-02-16 09:00", "2026-02-16 10:00", "Work"))
+    r = evaluate_goal(df, goal(min=2.0), ts("2026-03-25 12:00"), history=6)
+    # History starts at the goal calendar's first event, not at the first event of all.
+    assert r["history_count"] == 3
+    assert r["streak"] == 3
+    assert r["done"] == 0.0
+    assert r["status"] == "behind"
+
+
+def test_goal_periods_between_and_longest_run():
+    df = events(*[("Run", f"2026-01-{d:02d} 18:00", f"2026-01-{d:02d} 20:00", "Sport") for d in (5, 12, 26)])
+    sub = goal_events(df, goal(min=2.0))
+    # 1 Jan 2026 is a Thursday: the first complete week starting in the year is 5 Jan.
+    periods = goal_periods_between(goal(min=2.0), sub, date(2026, 1, 1), date(2026, 2, 1))
+    assert list(periods.index) == [date(2026, 1, 5), date(2026, 1, 12), date(2026, 1, 19), date(2026, 1, 26)]
+    assert periods["met"].tolist() == [True, True, False, True]
+    assert longest_run(periods["met"]) == 2
+    # A span shorter than one complete period has none.
+    assert goal_periods_between(goal(min=2.0), sub, date(2026, 1, 6), date(2026, 1, 10)).empty
+
+
+# --- Search ---
+
+def test_name_matches_ignores_case_and_supports_wildcards():
+    names = pd.Series(["Zürich trip", "zurich", "Basel", "Lunch (team)"])
+    assert name_matches(names, "z*rich").tolist() == [True, True, False, False]
+    assert name_matches(names, "(team)").tolist() == [False, False, False, True]   # not a regex
+    assert not name_matches(names, "  ").any()
+
+
+def test_occurrences_by_period_counts_events_by_start_and_splits_hours():
+    df = events(("Gym", "2026-03-16 07:00", "2026-03-16 08:00"),
+                ("Gym", "2026-03-22 23:00", "2026-03-23 01:00"),
+                ("Gym", "2026-04-08 07:00", "2026-04-08 08:00"))
+    out = occurrences_by_period(df, "week", date(2026, 3, 16), date(2026, 4, 5))
+    assert out["events"].tolist() == [2, 0, 0]
+    assert out["hours"].tolist() == [2.0, 1.0, 0.0]
+
+
+def test_occurrence_summary():
+    df = events(("Dentist", "2026-01-10 09:00", "2026-01-10 10:00"),
+                ("Dentist", "2026-04-10 09:00", "2026-04-10 10:00"),
+                ("Dentist", "2026-05-10 09:00", "2026-05-10 10:00"),
+                ("Dentist", "2026-09-01 09:00", "2026-09-01 10:00"))
+    s = occurrence_summary(df, date(2026, 6, 1))
+    assert s["last"] == date(2026, 5, 10)
+    assert s["next"] == date(2026, 9, 1)
+    assert s["days_since"] == 22
+    assert s["days"] == 3
+    assert s["usual_gap"] == 60   # median of 90 and 30
+    assert s["longest_gap"] == 90
+    empty = occurrence_summary(df.iloc[0:0], date(2026, 6, 1))
+    assert empty["last"] is None and empty["usual_gap"] is None
+
+
+# --- Keep in touch ---
+
+@pytest.mark.parametrize("every, ago, until, key", [
+    (14, None, None, "never"),
+    (14, None, 3, "booked"),
+    (14, 20, None, "overdue"),
+    (14, 20, 2, "overdue_booked"),
+    (14, 5, 3, "booked"),
+    (14, 5, 12, "late"),
+    (14, 11, None, "due_soon"),
+    (14, 3, None, "on_track"),
+])
+def test_keep_in_touch_status(every, ago, until, key):
+    assert keep_in_touch_status(every, ago, until)[0] == key
+
+
+def test_seen_gaps_treat_consecutive_days_as_one_visit():
+    days = [date(2026, 3, 1), date(2026, 3, 2), date(2026, 3, 3), date(2026, 3, 13), date(2026, 3, 20)]
+    assert seen_gaps(days) == [(10, date(2026, 3, 13)), (7, date(2026, 3, 20))]
+    assert usual_gap_days(days) == 8   # median of 10 and 7, rounded
+    assert usual_gap_days([date(2026, 3, 1)]) is None
+    # Both gaps ended since 1 March, one within 7 days; the current gap
+    # (20 -> 31 March) already exceeds 7 days and counts as a miss.
+    assert on_time_counts(days, 7, date(2026, 3, 31), date(2026, 3, 1)) == (1, 3)
