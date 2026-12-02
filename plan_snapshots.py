@@ -12,6 +12,7 @@ the file stays small.
 """
 import json
 import os
+import sys
 import threading
 from datetime import date, timedelta
 
@@ -92,21 +93,78 @@ def record_plans(planned, today, path=PLANS_FILE):
         print(f"[CalendarTimeTracker] Could not write {path}: {e}")
 
 
+LOG_MAX_BYTES = 100_000  # --log: about 2 years of daily runs per file
+LOG_BACKUPS = 1  # plus <log>.1, so at most ~200 KB
+
+
+class _LogWriter:
+    """File-like object that sends printed lines to a logger, so messages
+    printed by the app's code (and tracebacks) end up in the --log file."""
+
+    def __init__(self, logger, level):
+        self.logger, self.level = logger, level
+
+    def write(self, text):
+        for line in text.rstrip().splitlines():
+            if line.strip():
+                self.logger.log(self.level, line)
+
+    def flush(self):
+        pass
+
+
 def main(argv=None):
     """Save today's plan without opening the app, e.g. daily from cron:
 
-        .venv/bin/python plan_snapshots.py --sync
+        .venv/bin/python plan_snapshots.py --sync --log plan_snapshots.log
 
     Optional: the app saves one itself whenever it's opened."""
     import argparse
+    import contextlib
     import logging
+    from logging.handlers import RotatingFileHandler
 
     parser = argparse.ArgumentParser(
         description="Save what's booked for the next 4 weeks as today's plan "
                     "(Planned vs Actual on the Weekly Review).")
     parser.add_argument("--sync", action="store_true",
                         help="fetch all calendars first instead of using the local cache")
+    parser.add_argument("--log", metavar="FILE",
+                        help=f"append messages to FILE instead of printing them; it's kept below "
+                             f"{LOG_MAX_BYTES // 1000} KB, with one older FILE.1")
     args = parser.parse_args(argv)
+
+    log = logging.getLogger("plan_snapshots")
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    for handler in list(log.handlers):  # main() may run more than once (tests)
+        log.removeHandler(handler)
+        handler.close()
+    if args.log:
+        handler = RotatingFileHandler(os.path.abspath(args.log), maxBytes=LOG_MAX_BYTES,
+                                      backupCount=LOG_BACKUPS, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+        output = contextlib.ExitStack()
+        output.enter_context(contextlib.redirect_stdout(_LogWriter(log, logging.INFO)))
+        output.enter_context(contextlib.redirect_stderr(_LogWriter(log, logging.ERROR)))
+    else:
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        output = contextlib.ExitStack()
+    log.addHandler(handler)
+
+    with output:
+        try:
+            return _save_plan(args, log)
+        except Exception:
+            log.exception("Could not save the plan")
+            return 1
+        finally:
+            handler.close()
+
+
+def _save_plan(args, log):
+    import logging
 
     # Run from anywhere (cron): the app's files are relative to its folder.
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -117,15 +175,15 @@ def main(argv=None):
     if args.sync:
         failed = sync_all_calendars_quietly()
         if failed:
-            print(f"Could not sync: {', '.join(failed)} (their cached events are used)")
+            log.warning(f"Could not sync: {', '.join(failed)} (their cached events are used)")
     if not load_all_events_from_cache()[0]:
-        print("No cached events. Sync the calendars once in the app or use --sync.")
+        log.error("No cached events. Sync the calendars once in the app or use --sync.")
         return 1
     record_plan_snapshot()
     plans = load_plans()
     today = date.today().isoformat()
     weeks = sorted(w for w, snaps in plans["weeks"].items() if today in snaps)
-    print(f"Saved the plan of {today} for {len(weeks)} weeks ({', '.join(weeks)}) in {PLANS_FILE}")
+    log.info(f"Saved the plan of {today} for {len(weeks)} weeks ({', '.join(weeks)}) in {PLANS_FILE}")
     return 0
 
 

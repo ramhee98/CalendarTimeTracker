@@ -28,7 +28,9 @@ Optional. A plan is saved whenever the app is opened, and once a day with the au
 `--sync` fetches all calendars first; without it the local cache is used. Example crontab entry (`crontab -e`), every day at 21:00:
 
 ```
-0 21 * * * cd /path/to/CalendarTimeTracker && .venv/bin/python plan_snapshots.py --sync >> plan_snapshots.log 2>&1
+0 21 * * * cd /path/to/CalendarTimeTracker && .venv/bin/python plan_snapshots.py --sync --log plan_snapshots.log
 ```
+
+`--log` appends one timestamped line per run (and any errors) to the file instead of printing them. The file is kept below 100 KB, about 2 years of daily runs; older lines move to `plan_snapshots.log.1`, which replaces the previous one, so the two files never take more than about 200 KB.
 
 On macOS, cron needs no extra setup for this; launchd works too. Running it several times a day is fine: the plan of the day is replaced.

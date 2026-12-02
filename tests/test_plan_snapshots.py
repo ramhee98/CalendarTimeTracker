@@ -78,3 +78,24 @@ def test_command_saves_nothing_without_cached_events(monkeypatch, tmp_path):
     finally:
         os.chdir(cwd)
     assert not (tmp_path / "plans.json").exists()
+
+
+def test_command_log_is_capped(monkeypatch, tmp_path):
+    import os
+
+    import plan_snapshots
+    import utils
+
+    cwd = os.getcwd()
+    log = tmp_path / "plans.log"
+    monkeypatch.setattr(utils, "load_all_events_from_cache", lambda: (None, None))
+    monkeypatch.setattr(plan_snapshots, "LOG_MAX_BYTES", 500)
+    try:
+        for _ in range(20):
+            assert plan_snapshots.main(["--log", str(log)]) == 1
+    finally:
+        os.chdir(cwd)
+    assert "ERROR No cached events" in log.read_text()
+    assert log.stat().st_size <= 500
+    assert (tmp_path / "plans.log.1").exists()
+    assert not (tmp_path / "plans.log.2").exists()

@@ -37,6 +37,7 @@ sync_health.json.tmp
 plan_snapshots.json
 plan_snapshots.json.tmp
 plan_snapshots.log
+plan_snapshots.log.1
 
 # VS Code
 .vscode/
