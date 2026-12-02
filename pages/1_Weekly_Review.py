@@ -6,7 +6,7 @@ from utils import (
     load_events_for_page, build_events_df, render_accuracy_settings,
     select_group_mode, load_goals, load_tag_occurrences, load_tag_groups,
     load_app_settings, goal_estimate_kind, goal_frame, goal_estimate, goal_counted_frame, long_events_mask,
-    sort_key_col, sortable_table,
+    sort_key_col, sortable_table, GOAL_TYPE_LABELS,
 )
 from analysis import (
     clip_between, local_midnight, period_start, period_label, typical_week,
@@ -184,7 +184,7 @@ if weekly_goals:
             amount_value = booked + est["hours"]
             estimate_notes.append(est["note"])
         measure = ", actual sleep" if kind == "sleep" and settings.get("goals_sleep_measure") == "asleep" else ""
-        rows.append({"Goal": f"{goal['name']} ({goal['type'].replace('_', ' ')}{measure})", "Target": goal_target_text(goal),
+        rows.append({"Goal": f"{goal['name']} ({GOAL_TYPE_LABELS[goal['type']][1].lower()}{measure})", "Target": goal_target_text(goal),
                      sort_key_col("Target"): goal_target_value(goal),
                      "Amount": amount, sort_key_col("Amount"): amount_value,
                      "Status": label, sort_key_col("Status"): goal_status_sort(goal, status, amount_value)})

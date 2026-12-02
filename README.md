@@ -13,7 +13,7 @@ All data stays on your machine. The only optional external service is OpenAI, us
 
 **Review & plan**
 - 🗓️ [Weekly Review](docs/pages/weekly-review.md): a week compared with your usual weeks, with goals, next week's load and Markdown export
-- 🎯 [Goals](docs/pages/goals.md): daily, weekly or monthly targets per calendar, category, tag or tag group, with streaks, hit rate and **suggested free slots**
+- 🎯 [Goals](docs/pages/goals.md): daily, weekly or monthly targets per calendar, category, event name, tag or tag group, with streaks, hit rate and **suggested free slots**
 - 🧩 [Focus](docs/pages/focus.md): focus time, fragmentation, short gaps and calendar switches per day, with a week timeline
 
 **Explore**

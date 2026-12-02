@@ -413,11 +413,13 @@ def usual_gap_days(seen_dates):
 
 # --- Goals ---
 #
-# Calendar and category goals count hours. Tag and tag group goals count how
+# Calendar, category and event goals count hours (an event goal counts the
+# events whose name matches its name as a search, `*` = wildcard, see
+# name_matches). Tag and tag group goals count how
 # often a tag occurs (tags are markers, not time) and work on the tag
 # occurrences from tag_occurrences(), with tag names as shown on the Tags page.
 
-TIME_GOAL_TYPES = ("calendar", "category")
+TIME_GOAL_TYPES = ("calendar", "category", "event")
 TAG_GOAL_TYPES = ("tag", "tag_group")
 GOAL_TYPES = TIME_GOAL_TYPES + TAG_GOAL_TYPES
 
@@ -545,6 +547,8 @@ def goal_events(df, goal, tags=None, groups=()):
     """Events (time goals) or tag occurrences (tag goals) a goal counts."""
     if is_tag_goal(goal):
         return tag_goal_occurrences(tags, goal, groups)
+    if goal["type"] == "event":
+        return df[name_matches(df["event_name"], goal["name"])] if "event_name" in df else df.iloc[0:0]
     return df[df[goal["type"]] == goal["name"]] if goal["type"] in df else df.iloc[0:0]
 
 

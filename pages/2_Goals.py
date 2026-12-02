@@ -1,3 +1,4 @@
+import re
 import streamlit as st
 import pandas as pd
 import altair as alt
@@ -8,14 +9,15 @@ from utils import (
     sort_key_col, sortable_table,
 )
 from analysis import (
-    PERIODS, format_goal_amount, goal_status_sort, goal_target_text, goal_target_value, is_tag_goal, period_label, slots_to_ics, suggest_goal_slots,
+    PERIODS, format_goal_amount, name_matches, goal_status_sort, goal_target_text, goal_target_value, is_tag_goal, period_label, slots_to_ics, suggest_goal_slots,
 )
 
 st.set_page_config(page_title="Goals", layout="wide")
 st.title("🎯 Goals")
 st.caption(
     "Set daily, weekly or monthly targets and see whether you hit them: hours per calendar or "
-    "category, or how often a tag or tag group (from the Tags page) occurs. Weeks run Monday–Sunday."
+    "category or of events by name, or how often a tag or tag group (from the Tags page) occurs. "
+    "Weeks run Monday–Sunday."
 )
 
 all_events, source_type = load_events_for_page("goals")
@@ -31,6 +33,9 @@ categories = sorted(df["category"].dropna().unique().tolist()) if source_type ==
 tag_names = sorted(tags["tag"].unique().tolist())
 group_names = [g["name"] for g in tag_groups]
 known_names = {"calendar": calendars, "category": categories, "tag": tag_names, "tag_group": group_names}
+# Event goals match event names like the Search page, so any text is a target.
+event_patterns = sorted({g["name"] for g in goals if g["type"] == "event"}
+                        | set(st.session_state.get("goal_event_patterns", [])))
 
 
 # Calendars, categories, tags and groups can share a name, so the picker
@@ -42,6 +47,7 @@ def target_label(goal_type, name):
 target_of = {}
 for goal_type, names in known_names.items():
     target_of.update({target_label(goal_type, n): (goal_type, n) for n in names})
+target_of.update({target_label("event", p): ("event", p) for p in event_patterns})
 # Keep saved goals whose calendar/category no longer exists visible, so
 # saving reports them instead of silently dropping them.
 for g in goals:
@@ -50,7 +56,7 @@ for g in goals:
 # --- Edit goals ---
 with st.expander("✏️ Edit goals", expanded=not goals):
     st.caption(
-        "**Min** = at least, **Max** = at most: hours for 📅 calendars and 🗂️ categories, number of "
+        "**Min** = at least, **Max** = at most: hours for 📅 calendars, 🗂️ categories and 🔍 event names, number of "
         "times for 🏷️ tags and 🔖 tag groups (e.g. ☕ Coffee · day · Max 2). Fill one or both. Add rows "
         "at the bottom, delete by selecting a row and pressing Delete. Tag groups are edited on the Tags page."
     )
@@ -68,6 +74,7 @@ with st.expander("✏️ Edit goals", expanded=not goals):
             "target": st.column_config.SelectboxColumn(
                 "Target", options=list(target_of), required=True, width="large",
                 help="📅 = a single calendar, 🗂️ = a category (all calendars with that category), "
+                     "🔍 = events whose name matches (add one below), "
                      "🏷️ = a tag, 🔖 = a tag group from the Tags page",
             ),
             "period": st.column_config.SelectboxColumn("Per", options=list(PERIODS), required=True, default="week"),
@@ -77,6 +84,23 @@ with st.expander("✏️ Edit goals", expanded=not goals):
                                                  help="Hours, or number of times for tags"),
         },
     )
+
+    with st.form("goal_event_pattern", clear_on_submit=True, border=False):
+        pattern = st.text_input(
+            "🔍 Event name target", placeholder="e.g. Gym, Piano or Z*rich",
+            help="Counts the hours of every event whose name contains this text, in any calendar, ignoring "
+                 "case; * is a wildcard, as on the Search page. Adds it to the Target list above; add targets "
+                 "before editing rows, since adding one resets unsaved edits.",
+        )
+        if st.form_submit_button("➕ Add to targets") and pattern.strip():
+            st.session_state["goal_event_patterns"] = sorted(
+                set(st.session_state.get("goal_event_patterns", [])) | {pattern.strip()})
+            st.rerun()
+    if event_patterns:
+        today = pd.Timestamp.now(tz=df["start"].dt.tz)
+        recent = df[(df["start"] >= today - pd.Timedelta(days=365)) & (df["start"] <= today)]
+        st.caption("Events matching in the last 12 months: " + ", ".join(
+            f"🔍 {p}: {int(name_matches(recent['event_name'], p).sum())}" for p in event_patterns))
 
     if st.button("💾 Save goals"):
         new_goals, problems = [], []
@@ -91,7 +115,7 @@ with st.expander("✏️ Edit goals", expanded=not goals):
                 "min": None if pd.isna(row["min"]) else float(row["min"]),
                 "max": None if pd.isna(row["max"]) else float(row["max"]),
             }
-            if goal["name"] not in known_names[goal["type"]]:
+            if goal["type"] != "event" and goal["name"] not in known_names[goal["type"]]:
                 problems.append(f"Row {i + 1}: no {GOAL_TYPE_LABELS[goal['type']][1].lower()} "
                                 f"named '{goal['name']}'.")
             elif goal["min"] is None and goal["max"] is None:
@@ -109,7 +133,8 @@ with st.expander("✏️ Edit goals", expanded=not goals):
             st.rerun()
 
 if not goals:
-    st.info("No goals yet. Add one above, e.g. Sport · week · Min 4 or ☕ Coffee · day · Max 2.")
+    st.info("No goals yet. Add one above, e.g. Sport · week · Min 4, 🔍 Gym · week · Min 3 or "
+            "☕ Coffee · day · Max 2.")
     st.stop()
 
 # --- Overview ---
@@ -192,7 +217,7 @@ st.subheader("💡 Suggested slots")
 time_min_goals = [g for g, r in results if not is_tag_goal(g) and g["min"] is not None and "expected" not in r
                   and goal_estimate_kind(df, g, app_settings) is None]
 if not time_min_goals:
-    st.caption("Suggestions are made for calendar and category goals with a Min "
+    st.caption("Suggestions are made for calendar, category and event name goals with a Min "
                "(not for sleep or Oura activity, which are recorded after the fact).")
 else:
     # Suggestions follow the view: the rest of this period, or the next one.
@@ -235,7 +260,7 @@ else:
             items = [(name, s) for s in p["slots"]]
             all_items += items
             st.download_button(f"📥 Add to calendar (.ics) · {name}", slots_to_ics(items, now).encode("utf-8"),
-                               f"slots_{name}.ics".replace(" ", "_"), "text/calendar", key=f"ics_{goal['type']}_{name}")
+                               re.sub(r"[^\w.-]+", "_", f"slots_{name}.ics"), "text/calendar", key=f"ics_{goal['type']}_{name}")
         if p["missing_hours"] > 1e-6:
             st.warning(f"Not enough free time found for {p['missing_hours']:.1f}h"
                        + (f" (only {p['free_hours']:.1f}h free in total)." if p["free_hours"] < p["need_hours"]

@@ -804,7 +804,8 @@ def _clean_number(value):
 def load_goals():
     """Goals as a list of {type, name, period, min, max} dicts.
 
-    type: "calendar", "category", "tag" or "tag_group";
+    type: "calendar", "category", "event" (event names matching `name`
+    as on the Search page), "tag" or "tag_group";
     period: "day", "week" or "month".
     """
     from analysis import GOAL_TYPES, PERIODS
@@ -920,6 +921,7 @@ def select_group_mode(source_type, key):
 GOAL_TYPE_LABELS = {
     "calendar": ("📅", "Calendar"),
     "category": ("🗂️", "Category"),
+    "event": ("🔍", "Event name"),
     "tag": ("🏷️", "Tag"),
     "tag_group": ("🔖", "Tag group"),
 }
