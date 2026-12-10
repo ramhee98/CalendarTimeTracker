@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 import altair as alt
 from utils import (
+    CHART_WIDTH,
     load_events_for_page, build_events_df, render_accuracy_settings,
     load_goals, save_goals, render_goal_progress, render_next_goal_progress, goal_type_label, GOAL_TYPE_LABELS,
     load_tag_occurrences, load_tag_groups, load_app_settings, slot_blocker, evaluate_goals, goal_estimate_kind,
@@ -70,7 +71,7 @@ with st.expander("✏️ Edit goals", expanded=not goals):
         editor_df,
         num_rows="dynamic",
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
         key="goals_editor",
         column_config={
             "target": st.column_config.SelectboxColumn(
@@ -193,7 +194,7 @@ if planning:
         sort_key_col("Status"): goal_status_sort(g, r["next"]["status"],
                                                  r["next"].get("expected", r["next"]["booked"])),
     } for g, r in results])
-    st.dataframe(sortable_table(overview), use_container_width=True, hide_index=True)
+    st.dataframe(sortable_table(overview), width="stretch", hide_index=True)
     st.caption("Booked = events already in your calendars for the next period. Future calendars are usually "
                "incomplete, so this is what's booked so far, not a forecast. Sleep and Oura activity goals add "
                "an estimate from the last 4 weeks for every night or day.")
@@ -221,7 +222,7 @@ else:
         "Hit rate": f"{r['met_count']}/{r['history_count']}" if r["history_count"] else "—",
         sort_key_col("Hit rate"): r["met_count"] / r["history_count"] if r["history_count"] else None,
     } for g, r in results])
-    st.dataframe(sortable_table(overview), use_container_width=True, hide_index=True)
+    st.dataframe(sortable_table(overview), width="stretch", hide_index=True)
     st.caption("Done = hours (or tags) already passed this period, Booked = done plus events still scheduled; "
                "for sleep and Oura activity goals, plus an estimate from the last 4 weeks of what isn't recorded "
                "yet. Streak and hit rate count complete periods only. Tags are read from the local cache; "
@@ -272,7 +273,7 @@ else:
                 "Length": f"{s['minutes'] / 60:g}h",
                 sort_key_col("Length"): s["minutes"],
                 "Why": s["reason"],
-            } for s in p["slots"]])), hide_index=True, use_container_width=True)
+            } for s in p["slots"]])), hide_index=True, width="stretch")
             items = [(name, s) for s in p["slots"]]
             all_items += items
             st.download_button(f"📥 Add to calendar (.ics) · {name}", slots_to_ics(items, now).encode("utf-8"),
@@ -340,4 +341,4 @@ for goal, r in results:
                 .mark_rule(strokeDash=[4, 4], color="#555")
                 .encode(y="y:Q", tooltip=["target:N", alt.Tooltip("y:Q", title=unit)])
             )
-    st.altair_chart(alt.layer(*layers).properties(height=260), use_container_width=True)
+    st.altair_chart(alt.layer(*layers).properties(height=260), **CHART_WIDTH)

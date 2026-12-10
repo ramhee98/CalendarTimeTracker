@@ -3,6 +3,7 @@ import pandas as pd
 import altair as alt
 from datetime import date, timedelta
 from utils import (
+    CHART_WIDTH,
     load_events_for_page, build_events_df, render_accuracy_settings,
     select_group_mode, load_goals, load_tag_occurrences, load_tag_groups,
     load_app_settings, goal_estimate_kind, goal_frame, goal_estimate, goal_counted_frame, long_events_mask,
@@ -138,12 +139,12 @@ st.altair_chart(
         color=alt.Color("series:N", title="", scale=alt.Scale(domain=["This week", avg_col], range=["#1f77b4", "#bbbbbb"])),
         tooltip=[f"{group_label}:N", "series:N", alt.Tooltip("hours:Q", format=".1f")],
     ).properties(height=320),
-    use_container_width=True,
+    **CHART_WIDTH,
 )
 shown = compare.copy()
 for col in ["This week", avg_col, "Δ h"]:
     shown[col] = shown[col].round(1)
-st.dataframe(sortable_table(shown), use_container_width=True, hide_index=True)
+st.dataframe(sortable_table(shown), width="stretch", hide_index=True)
 
 # --- Biggest changes ---
 changes = compare[compare["Δ h"].abs() >= 1].sort_values("Δ h", key=abs, ascending=False).head(4)
@@ -192,7 +193,7 @@ if weekly_goals:
                      "Amount": amount, sort_key_col("Amount"): amount_value,
                      "Status": label, sort_key_col("Status"): goal_status_sort(goal, status, amount_value)})
         goal_lines.append(f"{goal['name']} {goal_target_text(goal)}: {amount} — {label}")
-    st.dataframe(sortable_table(pd.DataFrame(rows)), use_container_width=True, hide_index=True)
+    st.dataframe(sortable_table(pd.DataFrame(rows)), width="stretch", hide_index=True)
     for note in estimate_notes:
         if note:
             st.caption(note)
@@ -254,7 +255,7 @@ else:
                     + (f" ({(actual_total - planned_total) / planned_total * 100:+.0f}%)" if planned_total else ""),
               delta_color="off")
     p3.metric("Plan saved on", f"{plan_date:%a %d %b}")
-    st.dataframe(sortable_table(pa), use_container_width=True, hide_index=True)
+    st.dataframe(sortable_table(pa), width="stretch", hide_index=True)
     plan_lines = [f"Planned {planned_total:.1f}h (as of {plan_date:%d %b}), actual {actual_total:.1f}h "
                   f"({actual_total - planned_total:+.1f}h)"]
     plan_lines += [f"{r[group_label]}: planned {r['Planned']:.1f}h, actual {r['Actual']:.1f}h ({r['Δ %']})"
@@ -282,7 +283,7 @@ if len(trend) >= 2:
                                                                  range=["#bbbbbb", "#1f77b4"])),
             tooltip=["week:N", "series:N", alt.Tooltip("hours:Q", format=".1f")],
         ).properties(height=240),
-        use_container_width=True,
+        **CHART_WIDTH,
     )
     planned_sum = trend_df["Planned"].sum()
     if planned_sum > 0:
@@ -312,7 +313,7 @@ if day_rows:
                             scale=alt.Scale(domain=list(color_mapping.keys()), range=list(color_mapping.values()))),
             tooltip=["day:N", alt.Tooltip("group:N", title=group_label), alt.Tooltip("hours:Q", format=".1f")],
         ).properties(height=280),
-        use_container_width=True,
+        **CHART_WIDTH,
     )
 
 # --- Next week ---
@@ -329,7 +330,7 @@ n1.metric(
 )
 if next_total > 0:
     top = next_hours[next_hours > 0].sort_values(ascending=False).round(1)
-    n2.dataframe(top.rename("Hours").rename_axis(group_label).reset_index(), use_container_width=True, hide_index=True)
+    n2.dataframe(top.rename("Hours").rename_axis(group_label).reset_index(), width="stretch", hide_index=True)
 else:
     n2.caption("Nothing booked yet.")
 

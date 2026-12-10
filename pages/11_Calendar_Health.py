@@ -7,7 +7,7 @@ import tzlocal
 
 from calendar_health import ERROR_LABELS, MAX_CHECKS, clear_health, load_health
 from calendar_store import hash_url
-from utils import clear_event_caches, calendar_health_rows, fetch_and_parse_ics, load_app_settings, run_parallel, sort_key_col, sortable_table
+from utils import CHART_WIDTH, clear_event_caches, calendar_health_rows, fetch_and_parse_ics, load_app_settings, run_parallel, sort_key_col, sortable_table
 
 st.set_page_config(page_title="Calendar Health", layout="wide")
 st.title("🩺 Calendar Health")
@@ -84,14 +84,14 @@ for col, (level, (icon, label)) in zip(cols, LEVELS.items()):
 
 c1, c2, c3 = st.columns([1, 2, 1])
 with c1:
-    if st.button("🩺 Check all now", type="primary", use_container_width=True,
+    if st.button("🩺 Check all now", type="primary", width="stretch",
                  help="Fetches every calendar (this also syncs its events)"):
         check_calendars(calendars)
 with c2:
     choice = st.selectbox("Calendar", range(len(rows)), format_func=lambda i: rows[i][0]["custom_name"],
                           label_visibility="collapsed")
 with c3:
-    if st.button("🩺 Check this calendar", use_container_width=True):
+    if st.button("🩺 Check this calendar", width="stretch"):
         check_calendars([calendars[choice]])
 
 # --- Overview table ---
@@ -117,7 +117,7 @@ overview["Events"] = overview["Events"].astype("Int64")
 st.dataframe(
     sortable_table(overview),
     hide_index=True,
-    use_container_width=True,
+    width="stretch",
     column_config={
         "Uptime": st.column_config.ProgressColumn("Uptime", help="Successful fetches among the last 30 checks",
                                                   min_value=0, max_value=100, format="%d%%"),
@@ -164,13 +164,13 @@ if checks:
         st.markdown("**Fetch time (s)**")
         st.altair_chart(alt.Chart(hist).mark_line(point=True, color="#888").encode(
             x=alt.X("time:T", title=""), y=alt.Y("seconds:Q", title="Seconds"), color=color, tooltip=tooltip,
-        ).properties(height=220), use_container_width=True)
+        ).properties(height=220), **CHART_WIDTH)
     with g2:
         st.markdown("**Events in the feed**")
         ok_hist = hist[hist["ok"]]
         st.altair_chart(alt.Chart(ok_hist).mark_line(point=True).encode(
             x=alt.X("time:T", title=""), y=alt.Y("events:Q", title="Events"), tooltip=tooltip,
-        ).properties(height=220), use_container_width=True)
+        ).properties(height=220), **CHART_WIDTH)
 
     recent = hist.sort_values("time", ascending=False).head(25)
     st.markdown("**Recent checks**")
@@ -182,7 +182,7 @@ if checks:
         "Seconds": recent["seconds"].round(2),
         "Events": recent["events"].astype("Int64"),
         "Error": recent["error"].fillna(""),
-    }), hide_index=True, use_container_width=True)
+    }), hide_index=True, width="stretch")
     st.caption(f"The last {MAX_CHECKS} checks per calendar are kept in `sync_health.json`.")
 else:
     st.info("No checks yet for this calendar. Press 🩺 Check this calendar.")

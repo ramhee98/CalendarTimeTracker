@@ -146,7 +146,7 @@ def render_calendars_tab():
         editor_df,
         num_rows="dynamic",
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
         key="calendars_editor",
         column_config={
             "url": st.column_config.TextColumn("URL", width="large", required=True),
@@ -666,7 +666,7 @@ def render_slots_tab():
                  "Free events block too": bool(saved.get(c, {}).get("free", False))} for c in time_calendars]
         edited = st.data_editor(
             pd.DataFrame(rows, columns=["Calendar", "Blocks", "Free events block too"]),
-            hide_index=True, use_container_width=True, key="slots_calendar_editor",
+            hide_index=True, width="stretch", key="slots_calendar_editor",
             disabled=["Calendar"],
             column_config={
                 "Blocks": st.column_config.CheckboxColumn(help="Events of this calendar are never suggested over"),
@@ -698,7 +698,7 @@ def render_slots_tab():
         columns=["day", "from", "to", "label"],
     )
     edited_schedule = st.data_editor(
-        schedule_df, num_rows="dynamic", hide_index=True, use_container_width=True, key="slots_schedule_editor",
+        schedule_df, num_rows="dynamic", hide_index=True, width="stretch", key="slots_schedule_editor",
         column_config={
             "day": st.column_config.SelectboxColumn("Day", options=SCHEDULE_DAYS, required=True, default="Every day"),
             "from": st.column_config.TimeColumn("From", format="HH:mm", step=300, required=True),
@@ -827,7 +827,7 @@ def render_slots_tab():
                 preview.append({"Day": a.strftime("%a %d.%m."), sort_key_col("Day"): a,
                                 "Free (h)": round(free, 1),
                                 "Blocked": ", ".join(f"{x:%H:%M}–{y:%H:%M}" for x, y in blocked) or "—"})
-            st.dataframe(sortable_table(pd.DataFrame(preview)), hide_index=True, use_container_width=True)
+            st.dataframe(sortable_table(pd.DataFrame(preview)), hide_index=True, width="stretch")
             if sleep_mode != "none":
                 nights = nights_for(lo - pd.Timedelta(days=3), lo + pd.Timedelta(days=7))
                 if nights:
@@ -836,7 +836,7 @@ def render_slots_tab():
                         "Bed": f"{bed:%a %H:%M}", sort_key_col("Bed"): bed,
                         "Wake": f"{wake:%a %H:%M}", sort_key_col("Wake"): wake,
                         "From": {"event": "event", "plan": "bedtime plan"}.get(src, "usual times"),
-                    } for n, bed, wake, src in nights])), hide_index=True, use_container_width=True)
+                    } for n, bed, wake, src in nights])), hide_index=True, width="stretch")
                 else:
                     st.info("No sleep found: check the calendar or the event names, and sync.")
             st.caption("Blocked times include the buffer around events. Free hours count every gap, also "
@@ -937,7 +937,7 @@ with tab_cache:
         if c.get("type") != "tags" and looks_like_tags(path):
             tag_hints.append(c["custom_name"])
     if rows:
-        st.dataframe(sortable_table(pd.DataFrame(rows)), use_container_width=True, hide_index=True)
+        st.dataframe(sortable_table(pd.DataFrame(rows)), width="stretch", hide_index=True)
         for name in tag_hints:
             st.info(
                 f"**{name}** looks like a tag calendar: almost all of its events are all-day or have no "
@@ -955,7 +955,7 @@ with tab_cache:
         selected = calendars[choice]
         with c2:
             st.write("")
-            if st.button("🔄 Sync this calendar", use_container_width=True):
+            if st.button("🔄 Sync this calendar", width="stretch"):
                 with st.spinner(f"Syncing {selected['custom_name']}..."):
                     try:
                         events = fetch_and_parse_ics(selected["url"], selected["custom_name"])
@@ -966,7 +966,7 @@ with tab_cache:
                         st.error(f"Sync failed for {selected['custom_name']}: {e}")
         with c3:
             st.write("")
-            if st.button("🔄 Sync all calendars", use_container_width=True):
+            if st.button("🔄 Sync all calendars", width="stretch"):
                 progress = st.progress(0.0, text=f"Syncing {len(calendars)} calendar(s)...")
                 results = run_parallel(
                     lambda c: fetch_and_parse_ics(c["url"], c["custom_name"]), calendars,
@@ -1021,7 +1021,7 @@ with tab_cache:
         orphan_df.insert(0, "Delete", select_all)
         edited_orphans = st.data_editor(
             orphan_df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             # Re-key on "Select all" so toggling it resets the individual ticks
             key=f"orphans_editor_{select_all}",
@@ -1125,7 +1125,7 @@ def render_raw_tab():
         st.caption("⚠️ Unsaved changes.")
 
     c1, c2, c3, c4 = st.columns(4)
-    if c1.button("💾 Save file", type="primary", use_container_width=True,
+    if c1.button("💾 Save file", type="primary", width="stretch",
                  disabled=not changed or bool(error) or not text.strip()):
         write_file_with_backup(name, text if text.endswith("\n") else text + "\n")
         for key in CONFIG_FILES[name][2]:
@@ -1136,10 +1136,10 @@ def render_raw_tab():
         st.session_state.raw_version += 1
         flash(f"Saved {name}" + (f" (previous version kept as {name}.bak)." if exists else "."))
         st.rerun()
-    if c2.button("↩️ Discard changes", use_container_width=True, disabled=not changed):
+    if c2.button("↩️ Discard changes", width="stretch", disabled=not changed):
         st.session_state.raw_version += 1
         st.rerun()
-    if c3.button("🧹 Format JSON", use_container_width=True,
+    if c3.button("🧹 Format JSON", width="stretch",
                  disabled=not name.endswith(".json") or bool(error) or not text.strip(),
                  help="Indent consistently. Doesn't save."):
         st.session_state.raw_version += 1
@@ -1147,7 +1147,7 @@ def render_raw_tab():
             json.dumps(json.loads(text), indent=2 if name != "calendars.json" else 4, ensure_ascii=False) + "\n"
         )
         st.rerun()
-    c4.download_button("⬇️ Download", text.encode("utf-8"), name, use_container_width=True, disabled=not text)
+    c4.download_button("⬇️ Download", text.encode("utf-8"), name, width="stretch", disabled=not text)
 
     if os.path.exists(name + ".bak"):
         with st.expander(f"🕘 Backup ({name}.bak)"):

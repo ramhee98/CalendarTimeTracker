@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import altair as alt
 from utils import (
+    CHART_WIDTH,
     load_events_for_page, build_events_df, render_accuracy_settings, select_group_mode, select_month_range,
 )
 from analysis import (
@@ -113,7 +114,7 @@ chart = alt.Chart(per_period).mark_bar().encode(
              alt.Tooltip("events:Q", title="Events"),
              alt.Tooltip("hours:Q", title="Hours", format=".1f")],
 ).properties(height=260)
-st.altair_chart(chart, use_container_width=True)
+st.altair_chart(chart, **CHART_WIDTH)
 active = int((per_period["events"] > 0).sum())
 st.caption(f"In {active} of {len(per_period)} {period}s, on average "
            f"{per_period['events'].mean():.1f} events and {per_period['hours'].mean():.1f}h per {period}. "
@@ -132,7 +133,7 @@ heatmap = alt.Chart(when).mark_rect().encode(
     color=alt.Color("events:Q", title="Events", scale=alt.Scale(scheme="orangered")),
     tooltip=["weekday:N", "hour:O", "events:Q"],
 ).properties(height=230)
-st.altair_chart(heatmap, use_container_width=True)
+st.altair_chart(heatmap, **CHART_WIDTH)
 st.caption("Number of matching events by the weekday and hour they start.")
 
 # --- Matching events ---
@@ -145,7 +146,7 @@ display_df = pd.DataFrame({
     "End": matching_events["end"].dt.tz_localize(None),
     "Duration (hrs)": matching_events["duration_hours"].round(2),
 })
-st.dataframe(display_df, use_container_width=True, hide_index=True, column_config={
+st.dataframe(display_df, width="stretch", hide_index=True, column_config={
     "Start": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
     "End": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
 })

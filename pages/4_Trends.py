@@ -1,5 +1,5 @@
 import streamlit as st
-from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
+from utils import CHART_WIDTH, clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
 from analysis import clip_to_range
 import pandas as pd
 import altair as alt
@@ -106,4 +106,4 @@ line_chart = alt.Chart(trend_data).mark_line(point=True).encode(
     tooltip=["period:N", "group:N", "duration_hours:Q"]
 ).properties(width=800, height=400)
 
-st.altair_chart(line_chart, use_container_width=True)
+st.altair_chart(line_chart, **CHART_WIDTH)

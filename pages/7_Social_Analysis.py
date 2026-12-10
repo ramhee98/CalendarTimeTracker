@@ -593,7 +593,7 @@ def render_keep_in_touch(df, known_people, exclude_patterns, ignore_partial_name
         if overdue:
             more = f" and {len(overdue) - 8} more" if len(overdue) > 8 else ""
             st.warning(f"Overdue: {', '.join(overdue[:8])}{more}")
-        st.dataframe(sortable_table(table), use_container_width=True, hide_index=True, column_config={
+        st.dataframe(sortable_table(table), width="stretch", hide_index=True, column_config={
             "On time 3 · 6 · 12 mo": st.column_config.Column(
                 "On time 3 · 6 · 12 mo",
                 help="Gaps between visits in the last 3, 6 and 12 months that stayed within the target, "
@@ -621,7 +621,7 @@ def render_keep_in_touch(df, known_people, exclude_patterns, ignore_partial_name
             "Usually": info[e]["usual"] or None,
         } for e in people]).astype({"Every (days)": "float", "Usually": "float"})
         edited = st.data_editor(
-            editor_df, hide_index=True, use_container_width=True, key=f"kit_editor_{version}",
+            editor_df, hide_index=True, width="stretch", key=f"kit_editor_{version}",
             disabled=["Person", "Usually"],
             column_config={"Every (days)": st.column_config.NumberColumn(
                 "Every (days)", min_value=1, max_value=365, step=1, format="%d"),
@@ -714,7 +714,7 @@ with st.sidebar:
     )
     
     # Save button
-    if st.button("💾 Save Settings", use_container_width=True):
+    if st.button("💾 Save Settings", width="stretch"):
         # Parse the text areas into lists
         new_known_people = [p.strip() for p in known_people_text.split("\n") if p.strip()]
         new_exclude_patterns = [p.strip() for p in exclude_patterns_text.split("\n") if p.strip()]
@@ -960,7 +960,7 @@ if all_events:
                 # Table
                 st.dataframe(
                     sortable_table(results_df),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                     column_config={
                         "Last Seen": st.column_config.Column(
@@ -1127,7 +1127,7 @@ if all_events:
         sample_events = sample_df.drop_duplicates(subset=['title'])[['title', 'start', 'duration_hours']].head(20)
         sample_events['start'] = sample_events['start'].dt.strftime('%Y-%m-%d')
         sample_events.columns = ['Title', 'Date', 'Hours']
-        st.dataframe(sample_events, use_container_width=True, hide_index=True)
+        st.dataframe(sample_events, width="stretch", hide_index=True)
 
 else:
     st.info("👆 Select calendars above to start analyzing")

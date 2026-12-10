@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from analysis import WEEKDAY_ABBR, focus_by_day, is_all_day, local_midnight, period_label, period_start
-from utils import build_events_df, load_app_settings, load_events_for_page, select_month_range, slot_parts
+from utils import CHART_WIDTH, build_events_df, load_app_settings, load_events_for_page, select_month_range, slot_parts
 
 st.set_page_config(page_title="Focus", layout="wide")
 st.title("🧩 Focus & Fragmentation")
@@ -105,7 +105,7 @@ with w1:
         y=alt.Y("hours:Q", title="Free hours"),
         color=alt.Color("kind:N", title="", scale=kind_scale),
         tooltip=["label:N", "kind:N", alt.Tooltip("hours:Q", format=".1f")],
-    ).properties(height=280), use_container_width=True)
+    ).properties(height=280), **CHART_WIDTH)
 with w2:
     lines = weekly.melt(id_vars="label", value_vars=["switches", "short_gaps"], var_name="kind", value_name="per day")
     lines["kind"] = lines["kind"].map({"switches": "Switches", "short_gaps": "Short gaps"})
@@ -114,7 +114,7 @@ with w2:
         y=alt.Y("per day:Q", title="Per day"),
         color=alt.Color("kind:N", title=""),
         tooltip=["label:N", "kind:N", alt.Tooltip("per day:Q", format=".1f")],
-    ).properties(height=280), use_container_width=True)
+    ).properties(height=280), **CHART_WIDTH)
 
 # --- Weekday comparison ---
 st.subheader("Which days are fragmented")
@@ -140,7 +140,7 @@ st.altair_chart(alt.Chart(day_stack).mark_bar().encode(
     color=alt.Color("kind:N", title="", scale=alt.Scale(
         domain=[f"Focus (≥ {focus_minutes} min)", "Fragmented", "Busy"], range=["#2e7d32", "#f9a825", "#90a4ae"])),
     tooltip=["weekday:N", "kind:N", alt.Tooltip("hours:Q", format=".1f")],
-).properties(height=280), use_container_width=True)
+).properties(height=280), **CHART_WIDTH)
 
 # --- Day timeline of one week ---
 st.subheader("A week at a glance")
@@ -181,7 +181,7 @@ if segments:
             domain=["Busy", "Focus block", "Fragment", "Sleep / blocked"],
             range=["#5c6bc0", "#2e7d32", "#f9a825", "#e0e0e0"])),
         tooltip=["day:N", "what:N", "detail:N"],
-    ).properties(height=alt.Step(26)), use_container_width=True)
+    ).properties(height=alt.Step(26)), **CHART_WIDTH)
     st.caption("Hover a bar for the times. Busy shows events of blocking calendars, overlapping ones on top "
                "of each other.")
 
@@ -192,6 +192,6 @@ with st.expander("📋 Day by day"):
     table.columns = ["Date", "Day", "Awake (h)", "Busy (h)", "Free (h)", "Focus (h)", "Fragmented (h)",
                      "Longest free (h)", "Short gaps", "Switches", "Events"]
     table = table.round(2)
-    st.dataframe(table, hide_index=True, use_container_width=True)
+    st.dataframe(table, hide_index=True, width="stretch")
     st.download_button("Download as CSV", table.to_csv(index=False).encode("utf-8"),
                        f"focus_{start_date}_{end_date}.csv", "text/csv")

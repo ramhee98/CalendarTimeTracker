@@ -3,6 +3,7 @@ import pandas as pd
 import altair as alt
 from datetime import date, timedelta
 from utils import (
+    CHART_WIDTH,
     load_events_for_page, build_events_df, render_accuracy_settings, select_group_mode, load_goals,
     load_tag_occurrences, load_tag_groups, load_app_settings, goal_estimate_kind, goal_frame, goal_counted_frame,
     long_events_mask, sleep_calendar_mask, sort_key_col, sortable_table, GOAL_TYPE_LABELS,
@@ -109,7 +110,7 @@ if has_prev:
                       for c, p in zip(compare[str(year)], compare[prev_name])]
     compare[sort_key_col("Δ %")] = [(c - p) / p * 100 if p > 0 else (float("inf") if c > 0 else None)
                                     for c, p in zip(compare[str(year)], compare[prev_name])]
-st.dataframe(sortable_table(compare), use_container_width=True, hide_index=True)
+st.dataframe(sortable_table(compare), width="stretch", hide_index=True)
 
 monthly = hours_by_period(year_df, "month", first, last, "group").reset_index()
 monthly = monthly.melt(id_vars="period_start", var_name="group", value_name="hours")
@@ -124,7 +125,7 @@ st.altair_chart(
                         scale=alt.Scale(domain=shown_groups, range=[color_mapping[g] for g in shown_groups])),
         tooltip=["month:N", alt.Tooltip("group:N", title=group_label), alt.Tooltip("hours:Q", format=".1f")],
     ).properties(height=320),
-    use_container_width=True,
+    **CHART_WIDTH,
 )
 
 # --- Top events ---
@@ -143,7 +144,7 @@ if has_prev:
     top_table[prev_name] = [round(float(prev_e["hours"].get(n, 0.0)), 1) for n in top["event_name"]]
 c1, c2 = st.columns([3, 2])
 with c1:
-    st.dataframe(top_table, use_container_width=True, hide_index=True)
+    st.dataframe(top_table, width="stretch", hide_index=True)
     st.caption("By hours, events with the same name added up. Search them on the 🔍 Search page.")
 with c2:
     # New this year: names that didn't occur at all before this year.
@@ -178,7 +179,7 @@ if not tags.empty:
                                   "Per week": (counts.values / max(span_days + 1, 1) * 7).round(1)})
         if not prev_tags.empty:
             tag_table[prev_name] = [int(prev_counts.get(t, 0)) for t in counts.index]
-        st.dataframe(tag_table, use_container_width=True, hide_index=True)
+        st.dataframe(tag_table, width="stretch", hide_index=True)
         tag_lines = [f"{t}: {n}×" for t, n in counts.head(5).items()]
 
 # --- Goals ---
@@ -222,7 +223,7 @@ if goals:
                           f"best streak {best}")
     if rows:
         table = pd.DataFrame(rows)
-        st.dataframe(sortable_table(table), use_container_width=True, hide_index=True)
+        st.dataframe(sortable_table(table), width="stretch", hide_index=True)
         st.caption("Complete days, weeks and months in the year (weeks starting in it) since the goal's "
                    "calendar, category or tags have data. Today and the current week or month don't count yet.")
     else:

@@ -3,6 +3,7 @@ Shared utility functions for CalendarTimeTracker.
 This module contains functions that are used by both the main app and the pages.
 """
 
+import inspect
 import streamlit as st
 import pandas as pd
 import requests
@@ -20,6 +21,13 @@ from calendar_store import (
     update_event_store, load_cached_events, read_events_csv, get_cache_file_path, expand_calendar_events,
     decode_ics_response, is_free_event, parse_ics,
 )
+
+
+# Full-width Altair charts: st.altair_chart(chart, **CHART_WIDTH). Newer
+# Streamlit replaced use_container_width with width="stretch" (as for
+# st.dataframe and buttons); older versions only know use_container_width.
+CHART_WIDTH = ({"width": "stretch"} if "width" in inspect.signature(st.altair_chart).parameters
+               else {"use_container_width": True})
 
 
 def get_version():

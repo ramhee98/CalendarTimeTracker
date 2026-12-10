@@ -1,5 +1,5 @@
 import streamlit as st
-from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, render_accuracy_settings, apply_accuracy_settings, render_health_banner, sort_key_col, sortable_table, render_goal_banner
+from utils import CHART_WIDTH, clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, render_accuracy_settings, apply_accuracy_settings, render_health_banner, sort_key_col, sortable_table, render_goal_banner
 from analysis import clip_to_range
 import pandas as pd
 import altair as alt
@@ -247,7 +247,7 @@ if not combined.empty:
         )
         .properties(width=700, height=400)
     )
-    st.altair_chart(bar_chart, use_container_width=True)
+    st.altair_chart(bar_chart, **CHART_WIDTH)
 
 # --- Delta table ---
 st.subheader("Detailed Comparison")
@@ -270,7 +270,7 @@ for g in all_groups:
     })
 
 delta_df = pd.DataFrame(rows)
-st.dataframe(sortable_table(delta_df), use_container_width=True, hide_index=True)
+st.dataframe(sortable_table(delta_df), width="stretch", hide_index=True)
 
 # --- Per-day trend within each period ---
 with st.expander("📈 Daily breakdown within each period"):
@@ -297,6 +297,6 @@ with st.expander("📈 Daily breakdown within each period"):
             )
             .properties(width=700, height=300)
         )
-        st.altair_chart(daily_chart, use_container_width=True)
+        st.altair_chart(daily_chart, **CHART_WIDTH)
     else:
         st.info("No daily data to display.")

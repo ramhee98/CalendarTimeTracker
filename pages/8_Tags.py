@@ -10,6 +10,7 @@ from analysis import (
     tag_group_members, tag_occurrences, tag_summary, weighted_members, member_text,
 )
 from utils import (
+    CHART_WIDTH,
     load_app_settings, load_calendar_urls, load_events_for_page, load_tag_groups, normalize_calendar_name, normalize_time,
     save_tag_groups, select_month_range, sort_key_col, sortable_table,
 )
@@ -134,10 +135,10 @@ with st.expander("🗂️ Tag groups", expanded=not groups):
             st.caption(f"⚠️ {error}")
 
     b_add, b_suggest, b_names, b_save = st.columns(4)
-    if b_add.button("➕ Add group", use_container_width=True):
+    if b_add.button("➕ Add group", width="stretch"):
         _add_to_draft({"name": "", "tags": [], "keywords": []})
         st.rerun()
-    if b_suggest.button("💡 Suggest from emojis", use_container_width=True,
+    if b_suggest.button("💡 Suggest from emojis", width="stretch",
                         help="One group per emoji shared by two or more tags"):
         suggestions = suggest_tag_groups(all_tags, draft)
         for suggestion in suggestions:
@@ -145,7 +146,7 @@ with st.expander("🗂️ Tag groups", expanded=not groups):
         if suggestions:
             st.rerun()
         st.info("No new suggestions: every shared emoji is already used as a keyword.")
-    if b_names.button("🔤 Suggest from names", use_container_width=True,
+    if b_names.button("🔤 Suggest from names", width="stretch",
                       help="One group per word or phrase shared by two or more tag names, e.g. Decaf or Flat White"):
         suggestions = suggest_tag_groups_by_name(all_tags, draft)
         for suggestion in suggestions:
@@ -153,7 +154,7 @@ with st.expander("🗂️ Tag groups", expanded=not groups):
         if suggestions:
             st.rerun()
         st.info("No new suggestions: no other word or phrase is shared by two or more tag names.")
-    if b_save.button("💾 Save groups", type="primary", use_container_width=True):
+    if b_save.button("💾 Save groups", type="primary", width="stretch"):
         problems, names = [], set()
         for i, g in enumerate(draft, start=1):
             if not g["name"]:
@@ -245,7 +246,7 @@ shown["Last seen"] = [f"{d:%Y-%m-%d}" if d is not None and pd.notna(d) else "—
 last_seen_keys = [d if d is not None and pd.notna(d) else None for d in summary["Last seen"]]
 st.dataframe(
     sortable_table(shown.assign(**{sort_key_col("Last seen"): last_seen_keys})),
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
     column_config={
         "% of days": st.column_config.ProgressColumn("% of days", min_value=0, max_value=100, format="%.1f%%"),
@@ -289,12 +290,12 @@ st.altair_chart(
         color=alt.Color("tag:N", title="Tag", scale=tag_scale),
         tooltip=[alt.Tooltip("label", title=granularity), "tag:N", "count:Q"],
     ).properties(height=320).interactive(),
-    use_container_width=True,
+    **CHART_WIDTH,
 )
 with st.expander("📋 Show counts table"):
     table = counts.copy()
     table.index = [d.strftime("%Y-%m-%d") if period == "day" else period_label(period, d) for d in table.index]
-    st.dataframe(table, use_container_width=True)
+    st.dataframe(table, width="stretch")
 
 # Heatmap rows: a fixed height per tag, and never hide labels. Vega drops
 # labels it thinks overlap, which with emojis happened to every other row.
@@ -314,7 +315,7 @@ st.altair_chart(
                              tooltip=["tag:N", "weekday:N", "count:Q"])
      + base.mark_text(fontSize=11).encode(text="count:Q"))
     .properties(height=alt.Step(ROW_HEIGHT)),
-    use_container_width=True,
+    **CHART_WIDTH,
 )
 
 # --- Time of day ---
@@ -334,7 +335,7 @@ else:
                                  tooltip=["tag:N", "hour:O", "count:Q"])
          + base.mark_text(fontSize=11).encode(text="count:Q"))
         .properties(height=alt.Step(ROW_HEIGHT)),
-        use_container_width=True,
+        **CHART_WIDTH,
     )
     all_day_tags = sorted(set(sel.loc[sel["all_day"], "tag"]))
     st.caption("All-day tags have no time of day and are left out here"

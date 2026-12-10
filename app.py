@@ -9,6 +9,7 @@ import calendar
 import threading
 import time
 from utils import (
+    CHART_WIDTH,
     clear_event_caches, get_version, get_latest_github_version, sync_all_calendars_quietly,
     default_view_index,
     load_calendar_urls, load_all_events, load_all_events_from_cache, parse_ics_from_url,
@@ -340,7 +341,7 @@ def show_duration_charts(df, start_date, end_date, group_mode, date_option):
         ]
     ).properties(width=700, height=400).interactive()
 
-    st.altair_chart(chart_percent, use_container_width=True)
+    st.altair_chart(chart_percent, **CHART_WIDTH)
 
     # Total duration stacked chart
     st.subheader(f"Total Time per {time_unit} (Stacked by " + group_label + ")")
@@ -356,7 +357,7 @@ def show_duration_charts(df, start_date, end_date, group_mode, date_option):
         ]
     ).properties(width=700, height=400).interactive()
 
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, **CHART_WIDTH)
 
 def show_upcoming_weeks(full_df, group_mode, today, weeks_ahead=4):
     """Hours already booked this week and the next weeks vs a typical week."""
@@ -406,7 +407,7 @@ def show_upcoming_weeks(full_df, group_mode, today, weeks_ahead=4):
                 .mark_rule(strokeDash=[4, 4], color="#555")
                 .encode(y="y:Q", tooltip=[alt.Tooltip("y:Q", title="Typical week (h)", format=".1f")])
             )
-        st.altair_chart(alt.layer(*layers).properties(height=280), use_container_width=True)
+        st.altair_chart(alt.layer(*layers).properties(height=280), **CHART_WIDTH)
 
 
 def show_data_quality(df_all_events, df_counted, start_date, end_date, accuracy):
@@ -471,7 +472,7 @@ def show_data_quality(df_all_events, df_counted, start_date, end_date, accuracy)
             show["end"] = show["end"].dt.strftime("%Y-%m-%d %H:%M")
             show["duration_hours"] = show["duration_hours"].round(1)
             show.columns = ["Event", "Calendar", "Start", "End", "Hours"]
-            st.dataframe(show, use_container_width=True, hide_index=True)
+            st.dataframe(show, width="stretch", hide_index=True)
 
         if not overlaps.empty:
             st.markdown("**Overlapping events by calendar pair**")
@@ -487,7 +488,7 @@ def show_data_quality(df_all_events, df_counted, start_date, end_date, accuracy)
                 .rename(columns={"pair": "Calendars"})
             )
             by_pair["Hours"] = by_pair["Hours"].round(1)
-            st.dataframe(by_pair, use_container_width=True, hide_index=True)
+            st.dataframe(by_pair, width="stretch", hide_index=True)
             st.caption(
                 "Some overlap is expected (e.g. a commute calendar next to work). "
                 "The same event in two calendars is counted twice."
@@ -499,7 +500,7 @@ def show_data_quality(df_all_events, df_counted, start_date, end_date, accuracy)
             show = show[["When", "calendar_a", "event_a", "calendar_b", "event_b", "overlap_hours"]]
             show.columns = ["When", "Calendar A", "Event A", "Calendar B", "Event B", "Overlap (h)"]
             st.markdown("**Most recent overlaps**")
-            st.dataframe(show, use_container_width=True, hide_index=True)
+            st.dataframe(show, width="stretch", hide_index=True)
 
         if long_events.empty and overlaps.empty:
             st.success("No long or overlapping events in the selected range.")
@@ -543,7 +544,7 @@ def show_calendar_distribution_pie_chart(df, group_mode):
     ).properties(width=500, height=500)
 
     st.subheader(f"Time Distribution by {group_label}")
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, **CHART_WIDTH)
 
 # Copy sample file if calendars.txt doesn't exist
 if not os.path.exists("calendars.txt") and os.path.exists("calendars.txt.sample"):
