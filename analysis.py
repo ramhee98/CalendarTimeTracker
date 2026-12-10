@@ -1757,7 +1757,7 @@ def suggest_goal_slots(goal_df, goals, now, blocked_for, plan="current", min_min
 
 
 def _ics_text(text):
-    return str(text).replace("\\", "\\\\").replace(";", "\;").replace(",", "\\,").replace("\n", "\\n")
+    return str(text).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
 
 def slots_to_ics(items, now=None):
