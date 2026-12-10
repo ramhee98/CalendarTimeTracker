@@ -1,21 +1,19 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import requests
 from datetime import datetime, date, timedelta, timezone
 import altair as alt
 import os
 import shutil
 import calendar
-import json
 import threading
 import time
 from utils import (
-    clear_event_caches,
+    clear_event_caches, get_version, get_latest_github_version, sync_all_calendars_quietly,
     default_view_index,
     load_calendar_urls, load_all_events, load_all_events_from_cache, parse_ics_from_url,
-    select_month_range, fetch_and_parse_ics, render_accuracy_settings, apply_accuracy_settings,
-    build_events_df, events_frame, long_events_mask, run_parallel, record_plan_snapshot, load_goals, render_goal_progress, evaluate_goals, render_health_banner, load_tag_occurrences, load_tag_groups,
+    select_month_range, render_accuracy_settings, apply_accuracy_settings,
+    build_events_df, events_frame, long_events_mask, record_plan_snapshot, load_goals, render_goal_progress, evaluate_goals, render_health_banner, load_tag_occurrences, load_tag_groups,
 )
 from analysis import (
     clip_to_range, find_overlaps, union_hours, is_tag_goal,
@@ -30,28 +28,6 @@ st.caption("Analyze time usage from multiple public calendar (.ics) URLs")
 # Add performance improvements
 if "main_app_loaded" not in st.session_state:
     st.session_state.main_app_loaded = False
-
-def get_version():
-    """Read version from version.txt file"""
-    try:
-        with open("version.txt", "r") as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return "Unknown"
-
-@st.cache_data(ttl=3600, show_spinner="Fetching latest version from GitHub...")  # Cache for 1 hour
-def get_latest_github_version():
-    """Fetch the latest version from GitHub's version.txt file"""
-    try:
-        url = "https://raw.githubusercontent.com/ramhee98/CalendarTimeTracker/main/version.txt"
-        response = requests.get(url, timeout=3)
-        if response.status_code == 200:
-            return response.text.strip()
-        else:
-            return "Unknown"
-    except Exception as e:
-        print(f"Error fetching GitHub version: {e}")
-        return "Unknown"
 
 def _version_tuple(v):
     """Parse a dotted version string into a tuple of ints for comparison."""
@@ -74,51 +50,20 @@ def is_update_available(current, latest):
     except Exception:
         return False
 
-def _fetch_and_parse_ics(url, calendar_name):
-    """Core function to fetch and parse ICS - no Streamlit dependencies."""
-    try:
-        return fetch_and_parse_ics(url, calendar_name, source="background")
-    except Exception as e:
-        print(f"Error loading {calendar_name}: {e}")  # URL left out: it may contain a secret key
-        return []
-
 # --- Background auto-refresh (runs 5 minutes before 24-hour TTL expires) ---
 _CACHE_TTL = 86400  # 24 hours in seconds
 _REFRESH_INTERVAL = _CACHE_TTL - (5 * 60)  # Refresh 5 minutes before expiry
 _refresh_lock = threading.Lock()
 _refresher_started = False
 
-def _load_calendar_urls_no_streamlit(calendars_json_file="calendars.json", txt_file="calendars.txt"):
-    """Load calendar URLs without Streamlit dependencies (for background thread)."""
-    try:
-        if os.path.exists(calendars_json_file):
-            with open(calendars_json_file, 'r') as file:
-                calendar_data = json.load(file)
-            return [(c["url"], c.get("custom_name", "") or "Unnamed") for c in calendar_data['calendars']]
-        elif os.path.exists(txt_file):
-            calendars = []
-            with open(txt_file, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith("#"):
-                        parts = line.split("#")
-                        url = parts[0].strip()
-                        custom_name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else "Unnamed"
-                        calendars.append((url, custom_name))
-            return calendars
-        return []
-    except Exception as e:
-        print(f"[CalendarTimeTracker] Error loading calendar config: {e}")
-        return []
-
 def _refresh_calendar_cache_once():
     """Run a single cache-refresh pass."""
     try:
         print(f"[CalendarTimeTracker] Auto-refresh started at {datetime.now()}")
-        # Fetch calendars and update local CSV cache (bypasses Streamlit cache)
-        calendars = _load_calendar_urls_no_streamlit()
-        # Updates the local CSV cache, several calendars at a time
-        run_parallel(lambda c: _fetch_and_parse_ics(*c), calendars)
+        # Fetch all calendars into the local CSV cache (bypasses Streamlit cache)
+        failed = sync_all_calendars_quietly(source="background")
+        if failed:
+            print(f"[CalendarTimeTracker] Could not sync: {', '.join(failed)}")
         # Clear Streamlit cache so next user request gets fresh data
         parse_ics_from_url.clear()
         record_plan_snapshot()  # plans get saved daily even when nobody opens the app
