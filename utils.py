@@ -1036,8 +1036,12 @@ def goal_estimate(df, goal, kind, first, end, now, settings=None):
         if mode == "off" or not pairs:
             return None
         plan = sleep_plan_for(settings) if mode in ("plan", "plan_wake") else {}
-        hours, nights = expected_sleep(pairs, local_midnight(first, tz), local_midnight(end, tz), now, tz,
-                                       plan=plan, mode=mode)
+        lo, hi = local_midnight(first, tz), local_midnight(end, tz)
+        hours, nights = expected_sleep(pairs, lo, hi, now, tz, plan=plan, mode=mode)
+        # Nights still to sleep in the period: estimated ones and booked
+        # ones whose wake-up is still ahead.
+        nights_left = (sum(1 for _, _, wake, _ in nights if wake > now)
+                       + sum(1 for _, wake in pairs if wake > now and lo <= wake - pd.Timedelta(microseconds=1) < hi))
         asleep_note = ""
         if settings.get("goals_sleep_measure") == "asleep":
             from analysis import usual_efficiency
@@ -1062,7 +1066,7 @@ def goal_estimate(df, goal, kind, first, end, now, settings=None):
                 how = f"from your usual sleep, {usual}"
             note = (f"😴 **{goal['name']}**: {len(nights)} night(s) not recorded yet are estimated (+{hours:.1f}h): "
                     f"{how}{asleep_note}.")
-        return {"hours": hours, "note": note}
+        return {"hours": hours, "note": note, "nights_left": nights_left}
     if kind == "activity":
         if settings.get("goals_activity_estimate", "average") == "off":
             return None
@@ -1122,6 +1126,11 @@ def evaluate_goals(df, goals, now, history=12, tags=None, groups=(), history_wee
                 r["expected"] = r["booked"] + est["hours"]
                 r["status"], r["status_label"] = estimated_goal_status(goal, r["done"], r["expected"])
                 r["estimate_note"] = est["note"]
+        if kind == "sleep":
+            # Nights waking up later in the period; without an estimate,
+            # every night after today.
+            r["nights_left"] = (est.get("nights_left") if est is not None and "nights_left" in est
+                                else max(0, (r["period_end"] - now.date()).days))
         results.append((goal, r))
     return results
 
@@ -1531,6 +1540,8 @@ def goals_behind(now=None):
     for goal, r in results:
         if r["status"] != "behind" or goal["min"] is None:
             continue
+        if r.get("nights_left") == 0:
+            continue  # sleep goal: no night left to catch up in
         left = local_midnight(r["period_end"] + timedelta(days=1), tz) - now
         if left <= GOAL_BANNER_WHEN_LEFT[r["period"]]:
             behind.append((goal, r, left))
@@ -1548,6 +1559,11 @@ def _goals_behind_cached():
         _GOAL_BANNER_MEMO.clear()
         _GOAL_BANNER_MEMO[key] = goals_behind()
     return _GOAL_BANNER_MEMO[key]
+
+
+def nights_left_text(nights):
+    """"3 nights left" (sleep goals: nights still to sleep in the period)."""
+    return f"{nights} night{'s' if nights != 1 else ''} left"
 
 
 def time_left_text(left):
@@ -1579,7 +1595,8 @@ def render_goal_banner():
         icon = GOAL_TYPE_LABELS.get(goal["type"], ("", ""))[0]
         approx = "~" if "expected" in r else ""  # sleep and Oura activity: estimated
         parts.append(f"{icon} **{goal['name']}** {approx}{format_goal_amount(goal, goal['min'] - amount)} short "
-                     f"{this_period_text(r['period'])} ({time_left_text(left)})")
+                     f"{this_period_text(r['period'])} "
+                     f"({nights_left_text(r['nights_left']) if 'nights_left' in r else time_left_text(left)})")
     st.warning(f"🎯 {len(behind)} goal{'s are' if len(behind) != 1 else ' is'} behind, even with what's booked: "
                + "; ".join(parts) + ". Free slots to catch up are on the Goals page.")
 

@@ -28,7 +28,7 @@ Set targets and see whether you're living the week you intended, with free slots
 
 ## 🔔 Reminder on every page
 
-When a goal with a **Min** is behind even with what's booked (for sleep and Oura activity goals: with what's expected), a reminder shows at the top of the other pages once there's not much of the period left: the last 10 hours of a day, the last 4 days of a week or the last 10 days of a month. For example "🎯 1 goal is behind, even with what's booked: 🔍 **gym** 1× short this week (3 days left)". Free slots to catch up are listed under 💡 Suggested slots on this page.
+When a goal with a **Min** is behind even with what's booked (for sleep and Oura activity goals: with what's expected), a reminder shows at the top of the other pages once there's not much of the period left: the last 10 hours of a day, the last 4 days of a week or the last 10 days of a month. For example "🎯 1 goal is behind, even with what's booked: 🔍 **gym** 1× short this week (3 days left)". Free slots to catch up are listed under 💡 Suggested slots on this page. Sleep goals count the nights still to sleep instead, e.g. "(3 nights left)" on a Thursday, since Sunday night already belongs to next week (nights count on their wake-up day); once no night is left, they no longer show up.
 
 It isn't shown on Home and Goals, which show every goal anyway, nor on the setup pages. Turn it off in [Settings → 📊 Data & display](settings.md#-data--display). It's updated every 10 minutes and after a sync.
 
