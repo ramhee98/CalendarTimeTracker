@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from analysis import (
-    awake_factors, clip_to_range, counts_times, evaluate_goal, format_goal_amount, goal_amount, find_overlaps, goal_events, goal_met, goal_periods_between,
+    awake_factors, clip_to_range, counts_times, drop_duplicate_events, evaluate_goal, format_goal_amount, goal_amount, find_overlaps, goal_events, goal_met, goal_periods_between,
     goal_status, goal_target_text, hours_by_period, is_all_day, keep_in_touch_status, long_event_mask,
     longest_run, name_matches, next_goal_status, next_period_start, occurrence_summary, occurrences_by_period,
     on_time_counts, on_wake_day, period_label, period_start, restore_bed_times, seen_gaps, shift_periods,
@@ -283,3 +283,19 @@ def test_seen_gaps_treat_consecutive_days_as_one_visit():
     # Both gaps ended since 1 March, one within 7 days; the current gap
     # (20 -> 31 March) already exceeds 7 days and counts as a miss.
     assert on_time_counts(days, 7, date(2026, 3, 31), date(2026, 3, 1)) == (1, 3)
+
+
+def test_drop_duplicate_events_keeps_one_copy_per_calendar():
+    df = events(
+        ("Standup", "2026-03-02 09:00", "2026-03-02 10:00"),
+        ("Standup", "2026-03-02 09:00", "2026-03-02 10:00"),  # entered twice
+        ("Standup", "2026-03-02 09:00", "2026-03-02 10:00", "Team"),  # other calendar: kept
+        ("Standup", "2026-03-02 09:00", "2026-03-02 10:30"),  # different end: kept
+        (None, "2026-03-03 08:00", "2026-03-03 17:00"),
+        (None, "2026-03-03 08:00", "2026-03-03 17:00"),  # untitled duplicate
+    )
+    out = drop_duplicate_events(df)
+    assert len(out) == 4
+    work = out[out["calendar"] == "Work"]
+    assert work["duration_hours"].sum() == pytest.approx(1 + 1.5 + 9)
+    assert goal_amount({"type": "calendar", "name": "Work"}, work, date(2026, 3, 2), date(2026, 3, 9)) == pytest.approx(11.5)

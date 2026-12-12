@@ -565,6 +565,17 @@ def goal_events(df, goal, tags=None, groups=()):
     return df[df[goal["type"]] == goal["name"]] if goal["type"] in df else df.iloc[0:0]
 
 
+def drop_duplicate_events(df):
+    """`df` without exact duplicates: the same event (name, start and end)
+    twice in one calendar, e.g. entered twice in Google Calendar or logged
+    twice by Oura. Each copy has its own UID, so the cache keeps both and
+    every total would count the event twice."""
+    keys = [c for c in ("calendar", "event_name", "start", "end") if c in df]
+    if df.empty or not {"calendar", "start", "end"} <= set(keys):
+        return df
+    return df.drop_duplicates(keys)
+
+
 def distinct_events(sub):
     """`sub` with the same event in several calendars (same name and start)
     once, for goals counting times."""

@@ -894,9 +894,11 @@ def events_frame(all_events):
     """DataFrame of event records with display calendar names and local
     times. Reused across reruns for events from the cache."""
     def build():
+        from analysis import drop_duplicate_events
+
         df = pd.DataFrame(all_events)
         df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-        return normalize_time(df, tz="local")
+        return drop_duplicate_events(normalize_time(df, tz="local"))
 
     source = getattr(all_events, "cache_key", None)
     if source is None:
@@ -1204,13 +1206,13 @@ def load_tag_occurrences():
 
     Used by tag goals. Empty DataFrame when there are no tag events.
     """
-    from analysis import TAG_COLUMNS, drop_tags, merge_tag_variants, tag_occurrences
+    from analysis import TAG_COLUMNS, drop_duplicate_events, drop_tags, merge_tag_variants, tag_occurrences
 
     df, _ = load_events_frame("tags")
     if df.empty:
         return pd.DataFrame(columns=TAG_COLUMNS)
     df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-    df = normalize_time(df, tz="local")
+    df = drop_duplicate_events(normalize_time(df, tz="local"))
     occ = tag_occurrences(df)
     settings = load_app_settings()
     if settings.get("tags_merge_variants", True):
@@ -1308,8 +1310,10 @@ def load_raw_events(kind="time"):
         df, _ = load_events_frame(kind, keep_plans=True)
         if df.empty:
             return pd.DataFrame(columns=["calendar", "event_name", "start", "end", "free"])
+        from analysis import drop_duplicate_events
+
         df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-        return normalize_time(df, tz="local")
+        return drop_duplicate_events(normalize_time(df, tz="local"))
 
     return _memo_frame(("raw_events", kind, _cache_state()), build)
 
