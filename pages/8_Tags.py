@@ -10,8 +10,9 @@ from analysis import (
     tag_group_members, tag_occurrences, tag_summary, weighted_members, member_text,
 )
 from utils import (
+    events_frame,
     CHART_WIDTH,
-    load_app_settings, load_calendar_urls, load_events_for_page, load_tag_groups, normalize_calendar_name, normalize_time,
+    load_app_settings, load_calendar_urls, load_events_for_page, load_tag_groups,
     save_tag_groups, select_month_range, sort_key_col, sortable_table,
 )
 
@@ -41,9 +42,8 @@ if not all_events:
     st.stop()
 
 with st.spinner("Processing tags..."):
-    df = pd.DataFrame(all_events)
-    df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-    df = normalize_time(df, tz="local")
+    # Local times, display names, duplicates dropped: as on every page.
+    df = events_frame(all_events)
     occ = tag_occurrences(df)
     if settings["tags_merge_variants"]:
         occ = merge_tag_variants(occ)

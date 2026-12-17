@@ -813,6 +813,9 @@ if all_events:
     # Convert UTC timestamps to local time so date filtering, "Last Seen" and
     # cadence match the other pages (which all normalize to local time).
     df = normalize_time(df, tz="local")
+    # The same event entered twice in one calendar counts once, as on the
+    # other pages (analysis.drop_duplicate_events).
+    df = df.drop_duplicates([c for c in ("calendar", "title", "start", "end") if c in df])
     df = drop_free_events(df)
     # Trips and other long events count only their waking hours if chosen
     # (Settings → 📊 Data & display). They're never excluded here, so "Last

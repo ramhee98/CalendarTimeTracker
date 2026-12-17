@@ -4,7 +4,7 @@ from openai import OpenAI
 import os
 import json
 from datetime import date, datetime
-from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
+from utils import events_frame, clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
 from analysis import clip_to_range, split_by_period
 from dotenv import load_dotenv
 from ai_config_manager import load_ai_config, get_system_prompt, get_available_prompt_types, format_prompt_template
@@ -164,9 +164,8 @@ time_group = st.radio(
 
 # --- Preprocess ---
 with st.spinner("Processing calendar data..."):
-    df = pd.DataFrame(all_events)
-    df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-    df = normalize_time(df, tz="local")
+    # Local times, display names, duplicates dropped: as on every page.
+    df = events_frame(all_events)
     df = apply_accuracy_settings(df, render_accuracy_settings("ai"))
     df["group"] = df[group_mode]
 

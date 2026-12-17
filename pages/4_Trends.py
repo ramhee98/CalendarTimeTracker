@@ -1,5 +1,5 @@
 import streamlit as st
-from utils import CHART_WIDTH, clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
+from utils import events_frame, CHART_WIDTH, clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
 from analysis import clip_to_range, split_by_period
 import pandas as pd
 import altair as alt
@@ -50,9 +50,8 @@ if not all_events:
 st.session_state.trends_loaded = True
 
 with st.spinner("Processing calendar data..."):
-    df = pd.DataFrame(all_events)
-    df["calendar"] = df["calendar_name"].apply(normalize_calendar_name)
-    df = normalize_time(df, tz="local")
+    # Local times, display names, duplicates dropped: as on every page.
+    df = events_frame(all_events)
     df = apply_accuracy_settings(df, render_accuracy_settings("trends"))
 
 # --- View selector like app.py, shown on top ---
