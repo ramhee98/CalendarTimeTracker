@@ -6,7 +6,7 @@ import pytest
 
 from analysis import (
     all_day_mask, awake_factors, clip_to_range, counts_times, drop_duplicate_events, evaluate_goal, format_goal_amount, goal_amount, find_overlaps, goal_events, goal_met, goal_periods_between,
-    goal_status, goal_target_text, hours_by_period, is_all_day, keep_in_touch_status, long_event_mask,
+    goal_status, goal_target_text, hours_by_period, split_by_period, is_all_day, keep_in_touch_status, long_event_mask,
     longest_run, name_matches, next_goal_status, next_period_start, occurrence_summary, occurrences_by_period,
     on_time_counts, on_wake_day, period_label, period_start, restore_bed_times, seen_gaps, shift_periods,
     union_hours, usual_gap_days,
@@ -322,3 +322,12 @@ def test_all_day_events_count_on_their_own_local_days():
     # A 4-day trip starting the day before the range counts 3 days.
     trip = all_day("Trip", "2026-07-14", 4)
     assert clip_to_range(trip, date(2026, 7, 15), date(2026, 7, 31))["duration_hours"].sum() == pytest.approx(72)
+
+
+def test_split_by_period_counts_each_week_by_its_own_hours():
+    df = events(("Night shift", "2026-03-22 20:00", "2026-03-23 06:00"))  # Sunday into Monday
+    out = split_by_period(df, "week", date(2026, 3, 16), date(2026, 3, 29))
+    assert out["period_start"].tolist() == [date(2026, 3, 16), date(2026, 3, 23)]
+    assert out["duration_hours"].tolist() == pytest.approx([4, 6])
+    by_week = hours_by_period(df, "week", date(2026, 3, 16), date(2026, 3, 29))["hours"]
+    assert out.groupby("period_start")["duration_hours"].sum().tolist() == pytest.approx(by_week.tolist())

@@ -5,7 +5,7 @@ import os
 import json
 from datetime import date, datetime
 from utils import clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
-from analysis import clip_to_range
+from analysis import clip_to_range, split_by_period
 from dotenv import load_dotenv
 from ai_config_manager import load_ai_config, get_system_prompt, get_available_prompt_types, format_prompt_template
 
@@ -176,12 +176,15 @@ with st.spinner("Processing calendar data..."):
 df = clip_to_range(df, start_date, end_date)
 
 # --- Add time grouping column ---
+# Events crossing a day, week or month boundary count in each period by
+# their hours there.
+df = split_by_period(df, time_group, start_date, end_date)
 if time_group == "day":
-    df["time_period"] = df["start"].dt.date
+    df["time_period"] = df["period_start"]
 elif time_group == "week":
-    df["time_period"] = df["start"].dt.to_period("W").astype(str)
+    df["time_period"] = df["period_start"].map(lambda d: f"{d}/{d + pd.Timedelta(days=6):%Y-%m-%d}")
 elif time_group == "month":
-    df["time_period"] = df["start"].dt.to_period("M").astype(str)
+    df["time_period"] = df["period_start"].map(lambda d: d.strftime("%Y-%m"))
 
 # --- Summarize by group and time period ---
 summary = (

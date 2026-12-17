@@ -340,6 +340,24 @@ def hours_by_period(df, period, first, last, group_col=None):
     return out
 
 
+def split_by_period(df, period, first, last):
+    """Every event once per day/week/month it overlaps, from the period
+    containing `first` to the one containing `last`, with `duration_hours`
+    trimmed to that period and its start date in `period_start`."""
+    tz = df["start"].dt.tz if not df.empty else None
+    parts = []
+    ps = period_start(period, first)
+    window = clip_between(df, local_midnight(ps, tz),
+                          local_midnight(next_period_start(period, period_start(period, last)), tz))
+    while ps <= last:
+        part = clip_between(window, local_midnight(ps, tz), local_midnight(next_period_start(period, ps), tz))
+        parts.append(part.assign(period_start=ps))
+        ps = next_period_start(period, ps)
+    if not parts:
+        return df.iloc[0:0].assign(period_start=pd.Series(dtype=object))
+    return pd.concat(parts, ignore_index=True)
+
+
 # --- Event names (Search, event goals) ---
 
 def name_pattern(query):

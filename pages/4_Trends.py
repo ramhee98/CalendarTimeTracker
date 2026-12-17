@@ -1,6 +1,6 @@
 import streamlit as st
 from utils import CHART_WIDTH, clear_event_caches, default_view_index, load_all_events, load_all_events_from_cache, normalize_calendar_name, normalize_time, select_month_range, render_accuracy_settings, apply_accuracy_settings, render_health_banner, render_goal_banner
-from analysis import clip_to_range
+from analysis import clip_to_range, split_by_period
 import pandas as pd
 import altair as alt
 from datetime import date
@@ -79,10 +79,14 @@ with st.spinner("Applying date filters..."):
 # --- Granularity selector ---
 granularity = st.radio("Time granularity:", ["Month", "Week"], horizontal=True)
 
+# Events crossing a week or month boundary count in each period by their
+# hours there, as on Home and the Weekly Review.
 if granularity == "Month":
-    df["period"] = df["start"].dt.to_period("M").astype(str)
+    df = split_by_period(df, "month", start_date, end_date)
+    df["period"] = df["period_start"].map(lambda d: d.strftime("%Y-%m"))
 else:
-    df["period"] = df["start"].dt.to_period("W").apply(lambda r: r.start_time.date().strftime("%Y-%m-%d"))
+    df = split_by_period(df, "week", start_date, end_date)
+    df["period"] = df["period_start"].map(lambda d: d.strftime("%Y-%m-%d"))
 
 # --- Aggregate durations ---
 trend_data = (
