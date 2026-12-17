@@ -162,8 +162,9 @@ def fetch_calendar_events(url, calendar_name):
         # history (events older than the feed serves) as Quick Load.
         return load_events_from_cache(url, calendar_name)
     except Exception as e:
+        # Offline or a broken feed: report it, but keep the cached events.
         st.error(f"Error loading {calendar_name}: {e}")
-        return []
+        return load_events_from_cache(url, calendar_name)
 
 # --- Analysis functions ---
 def parse_person_entry(entry):

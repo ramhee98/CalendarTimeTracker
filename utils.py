@@ -179,8 +179,11 @@ def parse_ics_from_url(url, calendar_name):
     try:
         return fetch_and_parse_ics(url, calendar_name)
     except Exception as e:
+        # Offline, timeout, SSL, not an .ics feed...: report it, but keep
+        # showing the calendar's cached events (as the health banner says)
+        # instead of dropping it from every page until the cache expires.
         st.error(f"Error loading {url}: {e}")
-        return []
+        return load_cached_events(url).to_dict("records")
 
 
 def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars.txt"):
