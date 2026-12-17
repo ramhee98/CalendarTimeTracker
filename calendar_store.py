@@ -322,7 +322,9 @@ def read_events_csv(path):
     """Events of one CSV cache file (empty DataFrame if missing or empty)."""
     if os.path.exists(path) and os.path.getsize(path) > 0:
         try:
-            df = pd.read_csv(path, parse_dates=["start", "end"])
+            # uid as text: all-numeric UIDs ("4711") would otherwise come back
+            # as numbers and never match the feed's UIDs when merging.
+            df = pd.read_csv(path, parse_dates=["start", "end"], dtype={"uid": str})
         except pd.errors.EmptyDataError:
             return pd.DataFrame()  # Recover gracefully if file is corrupt or empty
         # Older caches of feeds served without a charset hold garbled names;
