@@ -94,6 +94,7 @@ if uploaded_file and target_url:
                 "duration_hours": duration,
                 "uid": occ_uid,
                 "free": is_free_event(event),
+                "all_day": bool(getattr(event, "all_day", False)),
             })
         for e in errors:
             st.error(f"Skipping event due to error: {e}")

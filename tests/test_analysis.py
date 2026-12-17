@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from analysis import (
-    awake_factors, clip_to_range, counts_times, drop_duplicate_events, evaluate_goal, format_goal_amount, goal_amount, find_overlaps, goal_events, goal_met, goal_periods_between,
+    all_day_mask, awake_factors, clip_to_range, counts_times, drop_duplicate_events, evaluate_goal, format_goal_amount, goal_amount, find_overlaps, goal_events, goal_met, goal_periods_between,
     goal_status, goal_target_text, hours_by_period, is_all_day, keep_in_touch_status, long_event_mask,
     longest_run, name_matches, next_goal_status, next_period_start, occurrence_summary, occurrences_by_period,
     on_time_counts, on_wake_day, period_label, period_start, restore_bed_times, seen_gaps, shift_periods,
@@ -299,3 +299,15 @@ def test_drop_duplicate_events_keeps_one_copy_per_calendar():
     work = out[out["calendar"] == "Work"]
     assert work["duration_hours"].sum() == pytest.approx(1 + 1.5 + 9)
     assert goal_amount({"type": "calendar", "name": "Work"}, work, date(2026, 3, 2), date(2026, 3, 9)) == pytest.approx(11.5)
+
+
+def test_all_day_mask_uses_the_stored_flag():
+    # A 48h on-call shift from 13:00 in winter starts at 12:00 UTC like an
+    # all-day event: only the flag from the parser tells them apart.
+    df = events(("On call", "2026-01-10 13:00", "2026-01-12 13:00"),
+                ("Trip", "2026-01-10 13:00", "2026-01-12 13:00"),
+                ("Old row", "2026-01-10 13:00", "2026-01-12 13:00"))
+    df["all_day"] = [False, True, float("nan")]  # older cache rows have no flag
+    assert all_day_mask(df).tolist() == [False, True, True]
+    df["all_day"] = ["False", "True", float("nan")]  # as read back from the CSV
+    assert all_day_mask(df).tolist() == [False, True, True]

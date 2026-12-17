@@ -35,12 +35,26 @@ def is_all_day(starts, ends):
     )
 
 
+def all_day_mask(df):
+    """All-day events of `df`: the `all_day` flag stored when the feed was
+    parsed, else (older cache rows without it) the `is_all_day` heuristic,
+    which can't tell a timed event of whole days starting at 12:00 or 00:00
+    UTC (13:00 or 01:00 in Zurich) from an all-day one."""
+    if df.empty:
+        return pd.Series(False, index=df.index)
+    guess = is_all_day(df["start"], df["end"])
+    if "all_day" not in df:
+        return guess
+    flag = df["all_day"].map({True: True, False: False, "True": True, "False": False})
+    return flag.where(flag.notna(), guess).astype(bool)
+
+
 def long_event_mask(df, max_hours=16):
     """True for all-day events and events longer than `max_hours`."""
     if df.empty:
         return pd.Series(False, index=df.index)
     hours = (df["end"] - df["start"]).dt.total_seconds() / 3600
-    return is_all_day(df["start"], df["end"]) | (hours > max_hours)
+    return all_day_mask(df) | (hours > max_hours)
 
 
 def on_wake_day(df, mask=None):
@@ -55,7 +69,7 @@ def on_wake_day(df, mask=None):
     if df.empty:
         return df
     mask = pd.Series(True, index=df.index) if mask is None else mask
-    timed = mask & (df["end"] > df["start"]) & ~is_all_day(df["start"], df["end"])
+    timed = mask & (df["end"] > df["start"]) & ~all_day_mask(df)
     if "bed_start" in df:
         timed &= df["bed_start"].isna()
     if not timed.any():
@@ -110,7 +124,7 @@ def awake_factors(df, night_hours=8.0, sleep=()):
     # A fixed night for every weekday, in minutes after noon (3:00 = 900).
     usual = {wd: (900 - half, 900 + half) for wd in range(7)} if half > 0 else {}
     index = sleep_pair_index(list(sleep))
-    all_day = is_all_day(df["start"], df["end"])
+    all_day = all_day_mask(df)
     factors = []
     for s, e, whole_days in zip(df["start"], df["end"], all_day):
         hours = (e - s).total_seconds() / 3600
@@ -797,7 +811,7 @@ def tag_occurrences(df):
     if "uid" in occ:
         occ = occ[~occ["uid"].astype(str).str.startswith(SUMMARY_UID_PREFIX)]
     occ = occ.copy()
-    all_day = is_all_day(occ["start"], occ["end"])
+    all_day = all_day_mask(occ)
     utc_dates = occ["start"].dt.tz_convert("UTC").dt.date if occ["start"].dt.tz is not None else occ["start"].dt.date
     occ["all_day"] = all_day
     occ["date"] = utc_dates.where(all_day, occ["start"].dt.date)
@@ -1218,7 +1232,7 @@ def busy_intervals(df, lo, hi, rule_for, all_day_blocks=False, buffer_minutes=0)
     free = _is_free(sub["free"]) if "free" in sub else pd.Series(False, index=sub.index)
     keep = rules.notna() & ((rules == "all") | ~free)
     if not all_day_blocks:
-        keep &= ~is_all_day(sub["start"], sub["end"])
+        keep &= ~all_day_mask(sub)
     sub = sub[keep]
     buf = pd.Timedelta(minutes=buffer_minutes)
     return merge_intervals([(s - buf, e + buf) for s, e in zip(sub["start"], sub["end"])])
@@ -1287,7 +1301,7 @@ def sleep_from_calendar(events):
     """(start, end) of every timed event of a sleep calendar."""
     if events.empty:
         return []
-    sub = events[(events["end"] > events["start"]) & ~is_all_day(events["start"], events["end"])]
+    sub = events[(events["end"] > events["start"]) & ~all_day_mask(events)]
     return sorted(zip(sub["start"], sub["end"]))
 
 
@@ -1625,7 +1639,7 @@ def goal_time_preferences(df, goal, now, weeks=26):
     sub = goal_events(df, goal)
     sub = sub[(sub["start"] < now) & (sub["start"] >= now - pd.Timedelta(weeks=weeks))]
     if not sub.empty:
-        sub = sub[~is_all_day(sub["start"], sub["end"]) & (sub["end"] > sub["start"])]
+        sub = sub[~all_day_mask(sub) & (sub["end"] > sub["start"])]
     minutes = (sub["end"] - sub["start"]).dt.total_seconds() / 60
     return {
         "n": len(sub),
@@ -1836,7 +1850,7 @@ def calendar_switches(events):
 def focus_by_day(events, first, last, tz, busy_for, off_for, rule_for, focus_minutes=90, short_minutes=30):
     """One row of focus_day() metrics plus "switches" and "events" per day
     from date `first` to `last` (inclusive)."""
-    timed = events[(events["end"] > events["start"]) & ~is_all_day(events["start"], events["end"])] \
+    timed = events[(events["end"] > events["start"]) & ~all_day_mask(events)] \
         if not events.empty else events
     if not timed.empty:
         timed = timed[timed["calendar"].map(rule_for).notna()]

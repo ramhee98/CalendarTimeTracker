@@ -129,6 +129,7 @@ def fetch_and_parse_ics(url, calendar_name, source="sync"):
             "duration_hours": duration,
             "uid": occ_uid,
             "free": is_free_event(event),
+            "all_day": bool(getattr(event, "all_day", False)),
         })
 
     new_df = pd.DataFrame(events)
@@ -988,12 +989,12 @@ def goal_frame(df, goal, kind, settings=None):
     their title ("Sleep: 7:17") instead of their time in bed."""
     if kind not in ("sleep", "activity"):
         return df
-    from analysis import asleep_factors, is_all_day, restore_bed_times
+    from analysis import all_day_mask, asleep_factors, restore_bed_times
     # Real bed and wake-up times for the estimate; goal_counted_frame moves
     # the nights to their wake-up day again for counting.
     df = restore_bed_times(df, df["calendar"] == goal["name"])
     mine = df["calendar"] == goal["name"]
-    frame = df[~(mine & is_all_day(df["start"], df["end"]))]
+    frame = df[~(mine & all_day_mask(df))]
     settings = load_app_settings() if settings is None else settings
     if kind == "sleep" and settings.get("goals_sleep_measure") == "asleep":
         frame = frame.copy()

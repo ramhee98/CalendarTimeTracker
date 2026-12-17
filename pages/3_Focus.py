@@ -4,7 +4,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from analysis import WEEKDAY_ABBR, focus_by_day, is_all_day, local_midnight, period_label, period_start
+from analysis import WEEKDAY_ABBR, all_day_mask, focus_by_day, local_midnight, period_label, period_start
 from utils import CHART_WIDTH, build_events_df, load_app_settings, load_events_for_page, select_month_range, slot_parts
 
 st.set_page_config(page_title="Focus", layout="wide")
@@ -152,7 +152,7 @@ week = st.selectbox("Week", weeks, index=weeks.index(current) if current in week
 segments = []
 week_days = focus_by_day(raw, week, week + timedelta(days=6), tz, parts["busy"], parts["off"], parts["rule_for"],
                          focus_minutes, short_minutes)
-timed = raw[(raw["end"] > raw["start"]) & ~is_all_day(raw["start"], raw["end"])]
+timed = raw[(raw["end"] > raw["start"]) & ~all_day_mask(raw)]
 timed = timed[timed["calendar"].map(parts["rule_for"]).notna()]
 for _, row in week_days.iterrows():
     d = row["date"]

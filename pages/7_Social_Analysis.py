@@ -150,6 +150,7 @@ def fetch_calendar_events(url, calendar_name):
                 "duration_hours": (end - start).total_seconds() / 3600,
                 "uid": occ_uid,
                 "free": is_free_event(event),
+                "all_day": bool(getattr(event, "all_day", False)),
             })
 
         # Update the shared CSV cache so other pages benefit. An empty feed
