@@ -42,7 +42,8 @@ def week_title(ws):
 
 
 # --- Week picker (default: last complete week) ---
-first_week = period_start("week", df["start"].min().date())
+# At least the current week, also when every event is still to come.
+first_week = min(period_start("week", df["start"].min().date()), this_week)
 weeks = []
 ws = this_week
 while ws >= first_week:
