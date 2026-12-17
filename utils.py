@@ -230,20 +230,23 @@ def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars
             filetype = txt_file
             calendars = []
             with open(txt_file, "r", encoding="utf-8") as f:
-                total_colors = sum(1 for line in f if line.strip() and not line.startswith("#"))
-                f.seek(0)
-                for index, line in enumerate(f):
+                entries = []
+                for line in f:
                     line = line.strip()
                     if line and not line.startswith("#"):
                         parts = line.split("#")
                         url = parts[0].strip()
                         custom_name = parts[1].strip() if len(parts) > 1 and parts[1].strip() else "Unnamed"
-                        category = custom_name
-
-                        if category not in category_colors:
-                            category_colors[category] = random_distinct_color(index, total_colors)
-
-                        calendars.append({"url": url, "custom_name": custom_name, "category": category, "color": category_colors[category], "type": "time"})
+                        entries.append((url, custom_name))
+                # One hue per distinct name, counted over the calendars only
+                # (not comment or blank lines), so colors don't repeat.
+                total_colors = max(len({name for _, name in entries}), 1)
+                for url, custom_name in entries:
+                    category = custom_name
+                    if category not in category_colors:
+                        category_colors[category] = random_distinct_color(len(category_colors), total_colors)
+                    calendars.append({"url": url, "custom_name": custom_name, "category": category,
+                                      "color": category_colors[category], "type": "time"})
             return calendars, "txt"
 
         return None, None
