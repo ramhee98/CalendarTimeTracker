@@ -311,7 +311,10 @@ def load_all_events(kind="time", sync_all=None, keep_plans=False):
             events = [dict(e) for e in events]  # don't mutate the st.cache_data result
             for event in events:
                 event["category"] = category
-                event["calendar_name"] = custom_name
+                # Calendars without a custom_name show the feed's own name
+                # (X-WR-CALNAME, stored per event) instead of all "Unnamed".
+                event["calendar_name"] = (custom_name if custom_name != "Unnamed"
+                                          else event.get("calendar") or "Unnamed")
                 event["color"] = color
             all_events.extend(drop_summary_events(events, keep_plans))
 
@@ -345,7 +348,11 @@ def _cached_events_frame(calendars, kind, keep_plans, signatures):
         if cached_df.empty:
             continue
         cached_df["category"] = calendar_info["category"]
-        cached_df["calendar_name"] = calendar_info["custom_name"]
+        if calendar_info["custom_name"] == "Unnamed" and "calendar" in cached_df:
+            # The feed's own name (X-WR-CALNAME), as on Sync.
+            cached_df["calendar_name"] = cached_df["calendar"].where(cached_df["calendar"].notna(), "Unnamed")
+        else:
+            cached_df["calendar_name"] = calendar_info["custom_name"]
         cached_df["color"] = calendar_info["color"]
         prefixes = SUMMARY_UID_PREFIXES if keep_plans else NOT_TIME_UID_PREFIXES
         if "uid" in cached_df:
