@@ -125,61 +125,53 @@ presets = {
     "Custom": None,
 }
 
-preset = st.selectbox("Quick presets", list(presets.keys()), index=0)
-
 min_date = df["start"].min().date()
 max_date = df["start"].max().date()
 
-st.subheader("Select Two Periods to Compare")
-col_a, col_b = st.columns(2)
-
-defaults = presets[preset]
-
 
 def clamp(d):
-    """Keep a preset date inside the data range (st.date_input raises otherwise)."""
+    """Keep a date inside the data range (st.date_input raises otherwise)."""
     return min(max(d, min_date), max_date)
 
+
+DATE_KEYS = ("a_start", "a_end", "b_start", "b_end")
+
+
+def apply_preset():
+    """Set the four dates from the chosen preset. The date inputs are keyed,
+    so a changed `value=` alone would be ignored after the first render."""
+    chosen = presets[st.session_state["compare_preset"]]
+    if chosen:  # "Custom" keeps the dates as they are
+        for k in DATE_KEYS:
+            st.session_state[k] = clamp(chosen[k])
+
+
+preset = st.selectbox("Quick presets", list(presets.keys()), index=0, key="compare_preset", on_change=apply_preset)
+defaults = presets[preset]
+for k in DATE_KEYS:
+    if k not in st.session_state:
+        st.session_state[k] = clamp(defaults[k]) if defaults else (min_date if k.endswith("start") else max_date)
+    else:
+        st.session_state[k] = clamp(st.session_state[k])
+
+st.subheader("Select Two Periods to Compare")
+col_a, col_b = st.columns(2)
 
 with col_a:
     st.markdown("**Period A**")
     a_col1, a_col2 = st.columns(2)
     with a_col1:
-        a_start = st.date_input(
-            "Start",
-            value=clamp(defaults["a_start"]) if defaults else min_date,
-            min_value=min_date,
-            max_value=max_date,
-            key="a_start",
-        )
+        a_start = st.date_input("Start", min_value=min_date, max_value=max_date, key="a_start")
     with a_col2:
-        a_end = st.date_input(
-            "End",
-            value=clamp(defaults["a_end"]) if defaults else max_date,
-            min_value=min_date,
-            max_value=max_date,
-            key="a_end",
-        )
+        a_end = st.date_input("End", min_value=min_date, max_value=max_date, key="a_end")
 
 with col_b:
     st.markdown("**Period B**")
     b_col1, b_col2 = st.columns(2)
     with b_col1:
-        b_start = st.date_input(
-            "Start",
-            value=clamp(defaults["b_start"]) if defaults else min_date,
-            min_value=min_date,
-            max_value=max_date,
-            key="b_start",
-        )
+        b_start = st.date_input("Start", min_value=min_date, max_value=max_date, key="b_start")
     with b_col2:
-        b_end = st.date_input(
-            "End",
-            value=clamp(defaults["b_end"]) if defaults else max_date,
-            min_value=min_date,
-            max_value=max_date,
-            key="b_end",
-        )
+        b_end = st.date_input("End", min_value=min_date, max_value=max_date, key="b_end")
 
 if a_start > a_end or b_start > b_end:
     st.warning("Start date must be before end date for both periods.")
