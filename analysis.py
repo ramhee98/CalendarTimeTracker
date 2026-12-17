@@ -158,15 +158,37 @@ def local_midnight(d, tz):
     return ts
 
 
+def local_day_span(df):
+    """(start, end) of every event as counted per day: all-day events are
+    stored from noon UTC (midnight UTC in older caches) and cover their days
+    from local midnight to local midnight; other events keep their times."""
+    start, end = df["start"], df["end"]
+    all_day = all_day_mask(df)
+    if not all_day.any():
+        return start, end
+    tz = start.dt.tz
+
+    def midnights(ts):
+        days = ts.dt.tz_convert("UTC").dt.tz_localize(None).dt.normalize()
+        return days.dt.tz_localize(tz, nonexistent="shift_forward", ambiguous=False) if tz is not None else days
+
+    start = start.where(~all_day, midnights(start[all_day]))
+    end = end.where(~all_day, midnights(end[all_day]))
+    return start, end
+
+
 def clip_between(df, lo, hi):
-    """Events overlapping [lo, hi) with `duration_hours` trimmed to that window."""
+    """Events overlapping [lo, hi) with `duration_hours` trimmed to that window
+    (all-day events by their local days, see `local_day_span`)."""
     if df.empty:
         return df.copy()
-    overlaps = (df["start"] < hi) & (df["end"] > lo)
+    start, end = local_day_span(df)
+    overlaps = (start < hi) & (end > lo)
     # Zero-length events have no overlap but still belong to the window.
-    instant = (df["start"] == df["end"]) & (df["start"] >= lo) & (df["start"] < hi)
-    out = df[overlaps | instant].copy()
-    clipped = out["end"].clip(upper=hi) - out["start"].clip(lower=lo)
+    instant = (start == end) & (start >= lo) & (start < hi)
+    keep = overlaps | instant
+    out = df[keep].copy()
+    clipped = end[keep].clip(upper=hi) - start[keep].clip(lower=lo)
     out["duration_hours"] = (clipped.dt.total_seconds() / 3600).clip(lower=0)
     if "hours_factor" in out:
         # Only part of the event's time counts (e.g. asleep vs time in bed).

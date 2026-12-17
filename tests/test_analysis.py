@@ -311,3 +311,14 @@ def test_all_day_mask_uses_the_stored_flag():
     assert all_day_mask(df).tolist() == [False, True, True]
     df["all_day"] = ["False", "True", float("nan")]  # as read back from the CSV
     assert all_day_mask(df).tolist() == [False, True, True]
+
+
+def test_all_day_events_count_on_their_own_local_days():
+    new_year = all_day("Vacation", "2026-12-31", 1)
+    assert clip_to_range(new_year, date(2026, 12, 31), date(2026, 12, 31))["duration_hours"].sum() == pytest.approx(24)
+    assert clip_to_range(new_year, date(2027, 1, 1), date(2027, 1, 1)).empty
+    by_month = hours_by_period(new_year, "month", date(2026, 12, 1), date(2027, 1, 31))["hours"]
+    assert by_month.tolist() == pytest.approx([24, 0])
+    # A 4-day trip starting the day before the range counts 3 days.
+    trip = all_day("Trip", "2026-07-14", 4)
+    assert clip_to_range(trip, date(2026, 7, 15), date(2026, 7, 31))["duration_hours"].sum() == pytest.approx(72)
