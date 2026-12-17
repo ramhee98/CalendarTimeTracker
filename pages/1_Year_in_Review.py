@@ -41,9 +41,16 @@ span_days = (last - first).days
 
 
 def year_span(y):
+    """1 Jan of year `y` up to the same calendar date as `last` (the whole
+    year for a complete one). Counting `span_days` instead would end a leap
+    year on 30 Dec."""
     lo = date(y, 1, 1)
-    hi = lo + timedelta(days=span_days)
-    return lo, min(hi, date(y, 12, 31))
+    if last == date(year, 12, 31):
+        return lo, date(y, 12, 31)
+    try:
+        return lo, last.replace(year=y)
+    except ValueError:  # 29 Feb in a year without one
+        return lo, date(y, 2, 28)
 
 
 def in_span(lo, hi):
