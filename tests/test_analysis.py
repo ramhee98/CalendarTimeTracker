@@ -331,3 +331,15 @@ def test_split_by_period_counts_each_week_by_its_own_hours():
     assert out["duration_hours"].tolist() == pytest.approx([4, 6])
     by_week = hours_by_period(df, "week", date(2026, 3, 16), date(2026, 3, 29))["hours"]
     assert out.groupby("period_start")["duration_hours"].sum().tolist() == pytest.approx(by_week.tolist())
+
+
+@pytest.mark.parametrize("now, expected", [
+    ("2026-10-25 00:07", "2026-10-25 00:15"),  # 02:07 CEST, first pass of the repeated hour
+    ("2026-10-25 01:07", "2026-10-25 01:15"),  # 02:07 CET, second pass
+    ("2026-06-01 08:15", "2026-06-01 08:15"),  # already on a step
+    ("2026-06-01 08:16", "2026-06-01 08:30"),
+])
+def test_round_up_keeps_the_hour_when_the_clocks_go_back(now, expected):
+    from analysis import _round_up
+    ts = pd.Timestamp(now, tz="UTC").tz_convert(TZ)
+    assert _round_up(ts, 15) == pd.Timestamp(expected, tz="UTC")

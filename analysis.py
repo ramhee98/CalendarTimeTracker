@@ -1720,8 +1720,13 @@ def _slot_reason(start, prefs):
 
 
 def _round_up(ts, step_minutes):
-    floored = ts.floor(f"{step_minutes}min", nonexistent="shift_forward", ambiguous=False)
-    return floored if floored == ts else floored + pd.Timedelta(minutes=step_minutes)
+    """`ts` rounded up to a whole `step_minutes`. Rounded in UTC: rounding the
+    local time is ambiguous in the hour repeated when the clocks go back and
+    jumped an hour ahead there."""
+    utc = ts.tz_convert("UTC") if ts.tz is not None else ts
+    floored = utc.floor(f"{step_minutes}min")
+    rounded = floored if floored == utc else floored + pd.Timedelta(minutes=step_minutes)
+    return rounded.tz_convert(ts.tz) if ts.tz is not None else rounded
 
 
 def _subtract(gaps, start, end):
