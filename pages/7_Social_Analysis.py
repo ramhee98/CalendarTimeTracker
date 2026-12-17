@@ -9,7 +9,7 @@ import requests
 import calendar
 from calendar_store import load_cached_events, update_event_store, expand_calendar_events, decode_ics_response, is_free_event, parse_ics
 from analysis import KEEP_IN_TOUCH_ORDER, keep_in_touch_status, on_time_counts, seen_gaps, usual_gap_days
-from utils import clear_event_caches, NOT_TIME_UID_PREFIXES, select_month_range, normalize_time, ensure_ics_content, drop_free_events, count_awake_hours, load_app_settings, render_health_banner, run_parallel, sort_key_col, sortable_table, render_goal_banner
+from utils import load_calendar_urls as load_config_calendars, clear_event_caches, NOT_TIME_UID_PREFIXES, select_month_range, normalize_time, ensure_ics_content, drop_free_events, count_awake_hours, load_app_settings, render_health_banner, run_parallel, sort_key_col, sortable_table, render_goal_banner
 from calendar_health import FeedError, check_ics_text, feed_stats, fetch_feed, record_check, record_failure
 
 st.set_page_config(page_title="Social Time Analysis", layout="wide")
@@ -82,15 +82,12 @@ if "loaded_events" not in st.session_state:
     st.session_state.loaded_events = []
 
 # --- Calendar loading functions ---
-def load_calendar_urls(calendars_json_file="calendars.json"):
-    """Load calendar configurations."""
-    if os.path.exists(calendars_json_file):
-        with open(calendars_json_file, 'r') as file:
-            calendar_data = json.load(file)
-        # Tag calendars (type "tags", e.g. Oura tags) hold markers, not meetings
-        return [c for c in calendar_data.get('calendars', [])
-                if str(c.get("type", "time")).lower() != "tags"]
-    return []
+def load_calendar_urls():
+    """Time calendars from calendars.json or calendars.txt, as on the other
+    pages. Tag calendars (type "tags", e.g. Oura tags) hold markers, not
+    meetings, so they're left out."""
+    calendars, _ = load_config_calendars()
+    return [c for c in calendars or [] if c["type"] != "tags"]
 
 def load_events_from_cache(url, calendar_name):
     """Load events from local CSV cache (instant, no network)."""
@@ -740,7 +737,7 @@ st.subheader("📅 Select Calendars")
 calendars = load_calendar_urls()
 
 if not calendars:
-    st.warning("No calendars configured in calendars.json")
+    st.warning("No calendars configured in calendars.json or calendars.txt")
 else:
     # Filter to show only calendars (optionally filter by category)
     calendar_options = {f"{c.get('custom_name', 'Unnamed')}": c for c in calendars}
