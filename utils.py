@@ -186,7 +186,6 @@ def parse_ics_from_url(url, calendar_name):
 def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars.txt"):
     try:
         category_colors = {}
-        calendar_colors = {}
 
         if os.path.exists(calendars_json_file):
             filetype = calendars_json_file
@@ -197,7 +196,10 @@ def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars
             # Tag calendars (type "tags") hold markers like "☕ Coffee", not
             # time blocks. They take no part in colors/categories so adding
             # one doesn't shift the colors of the time calendars.
-            total_calendars = max(sum(1 for c in calendar_data['calendars'] if not is_tag_calendar(c)), 1)
+            # Hues are spread over the calendars without a "color" of their
+            # own, so each of them gets a different one.
+            total_calendars = max(sum(1 for c in calendar_data['calendars']
+                                      if not is_tag_calendar(c) and not c.get("color")), 1)
 
             for index, calendar in enumerate(calendar_data['calendars']):
                 url = calendar["url"]
@@ -210,19 +212,10 @@ def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars
                 color_from_json = calendar.get("color")
 
                 if color_from_json:
-                    calendar_colors[custom_name] = color_from_json
                     color = color_from_json
                 else:
                     color = random_distinct_color(distinct_color_index, total_calendars)
-                    calendar_colors[custom_name] = color
                     distinct_color_index += 1
-
-                if category not in category_colors:
-                    if category == custom_name and color_from_json:
-                        category_colors[category] = color_from_json
-                    else:
-                        category_colors[category] = random_distinct_color(distinct_color_index, total_calendars)
-                        distinct_color_index += 1
 
                 calendars.append({
                     "url": url,
