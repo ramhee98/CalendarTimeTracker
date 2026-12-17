@@ -1,6 +1,7 @@
 import os
 import re
 import hashlib
+import itertools
 import threading
 import pandas as pd
 from datetime import datetime, timedelta, timezone
@@ -216,10 +217,32 @@ def _install_fast_date_parser():
 def parse_ics(content):
     """``ics.Calendar`` of an .ics text, safe to call from several threads."""
     from ics import Calendar
+    import ics.event
     with _ICS_LOCK:
         _install_fast_content_line_parser()
         _install_fast_date_parser()
-        return Calendar(content)
+        # ics makes up a random UID for a VEVENT without one, a new one on
+        # every parse, so the cache would add the event again on every sync.
+        # Mark it here (unique, as ics keeps events in a set hashed by UID);
+        # _expand_calendar_events replaces it with a stable one.
+        original_uid_gen = ics.event.uid_gen
+        counter = itertools.count()
+        ics.event.uid_gen = lambda: f"{NO_UID_MARKER}{next(counter)}"
+        try:
+            return Calendar(content)
+        finally:
+            ics.event.uid_gen = original_uid_gen
+
+
+NO_UID_MARKER = "nouid-pending-"
+
+
+def stable_uid(event):
+    """UID for an event its feed serves without one: the same on every sync
+    as long as its name, times and recurrence rule stay the same."""
+    rrule = next((c.value for c in getattr(event, "extra", []) if c.name == "RRULE"), "")
+    key = f"{event.name}|{event.begin}|{event.end}|{rrule}"
+    return "nouid-" + hashlib.md5(key.encode()).hexdigest()
 
 
 def expand_calendar_events(events, errors=None, **kwargs):
@@ -236,6 +259,9 @@ def _expand_calendar_events(events, errors=None, **kwargs):
     and their exception appended to ``errors`` if given.
     """
     events = list(events)
+    for event in events:
+        if not event.uid or event.uid.startswith(NO_UID_MARKER):
+            event.uid = stable_uid(event)
     overrides = {}
     keys = {}
     for event in events:
