@@ -473,7 +473,9 @@ def usual_gap_days(seen_dates):
 # name_matches); event goals with "unit": "times" count the matching events
 # instead. Tag and tag group goals count how
 # often a tag occurs (tags are markers, not time) and work on the tag
-# occurrences from tag_occurrences(), with tag names as shown on the Tags page.
+# occurrences from tag_occurrences(), with tag names as shown on the Tags page;
+# with "unit": "days" they count the days with the tag, however often it
+# occurs on a day.
 
 TIME_GOAL_TYPES = ("calendar", "category", "event")
 TAG_GOAL_TYPES = ("tag", "tag_group")
@@ -490,8 +492,27 @@ def counts_times(goal):
     return is_tag_goal(goal) or (goal.get("type") == "event" and goal.get("unit") == "times")
 
 
+def counts_days(goal):
+    """Whether a tag goal counts days with the tag ("unit": "days") rather
+    than every occurrence."""
+    return is_tag_goal(goal) and goal.get("unit") == "days"
+
+
+def goal_unit(goal):
+    """What a goal counts: "hours", "times" or "days"."""
+    return "days" if counts_days(goal) else "times" if counts_times(goal) else "hours"
+
+
+def goal_unit_suffix(goal):
+    """Unit written after a goal's numbers: "h", "×" or " days"."""
+    return {"hours": "h", "times": "×", "days": " days"}[goal_unit(goal)]
+
+
 def format_goal_amount(goal, value):
-    """"2.5h" for goals counting hours, "3×" for goals counting times."""
+    """"2.5h" for goals counting hours, "3×" for goals counting times,
+    "3 days" for goals counting days."""
+    if counts_days(goal):
+        return f"{value:g} day{'s' if value != 1 else ''}"
     return f"{value:g}×" if counts_times(goal) else f"{value:.1f}h"
 
 
@@ -502,7 +523,9 @@ def goal_met(goal, value):
 
 def goal_target_text(goal):
     mn, mx = goal.get("min"), goal.get("max")
-    unit = "×" if counts_times(goal) else "h"
+    unit = goal_unit_suffix(goal)
+    if counts_days(goal) and (mx if mx is not None else mn) == 1:
+        unit = " day"
     if mn is not None and mx is not None:
         return f"{mn:g}–{mx:g}{unit}"
     if mn is not None:
@@ -545,7 +568,7 @@ def goal_status(goal, done, booked):
             return "on_track", "🗓️ On track (booked)"
         short = mn - booked
         if is_tag_goal(goal):
-            return "behind", f"⚠️ {short:g}× to go"
+            return "behind", f"⚠️ {format_goal_amount(goal, short)} to go"
         if counts_times(goal):
             return "behind", f"⚠️ {short:g}× short even with booked events"
         return "behind", f"⚠️ {short:.1f}h short even with booked events"
@@ -585,7 +608,7 @@ def next_goal_status(goal, booked, expected=None):
         if est:
             return "behind", f"⚠️ ~{short:.1f}h short (estimated)"
         if tag:
-            return "behind", f"⚠️ {short:g}× to go"
+            return "behind", f"⚠️ {format_goal_amount(goal, short)} to go"
         return "behind", f"⚠️ {short:g}× still to plan" if times else f"⚠️ {short:.1f}h still to plan"
     return "met", "✅ Within the limit so far" if times else "✅ Within budget so far"
 
@@ -611,9 +634,13 @@ def tag_goal_occurrences(tags, goal, groups=()):
 
 
 def goal_events(df, goal, tags=None, groups=()):
-    """Events (time goals) or tag occurrences (tag goals) a goal counts."""
+    """Events (time goals) or tag occurrences (tag goals) a goal counts. Tag
+    goals counting days get one occurrence per day, with weight 1."""
     if is_tag_goal(goal):
-        return tag_goal_occurrences(tags, goal, groups)
+        occ = tag_goal_occurrences(tags, goal, groups)
+        if counts_days(goal):
+            occ = occ[_weights(occ) > 0].drop_duplicates("date").assign(weight=1.0)
+        return occ
     if goal["type"] == "event":
         return df[name_matches(df["event_name"], goal["name"])] if "event_name" in df else df.iloc[0:0]
     return df[df[goal["type"]] == goal["name"]] if goal["type"] in df else df.iloc[0:0]
@@ -639,7 +666,7 @@ def distinct_events(sub):
 
 
 def goal_amount(goal, sub, first, end, now=None, tz=None):
-    """Hours, tag count (tag goals) or number of events (event goals counting
+    """Hours, tag or day count (tag goals) or number of events (event goals counting
     times, by their start) of `sub` from date `first` up to date `end`
     (exclusive), counting only what happened (or started) before `now` if
     given. `tz` is the time zone of the dates (time goals)."""

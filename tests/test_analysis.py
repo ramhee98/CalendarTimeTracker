@@ -201,6 +201,43 @@ def test_event_goals_counting_times():
     assert r["done"] == 1.0
 
 
+def test_tag_goals_counting_days():
+    tags = pd.DataFrame([("🍷 Wine", date(2026, 3, 10)), ("🍷 Wine", date(2026, 3, 17)), ("🍷 Wine", date(2026, 3, 17)),
+                         ("🍺 Beer", date(2026, 3, 17)), ("🍺 Beer", date(2026, 3, 20)), ("☕ Coffee", date(2026, 3, 18))],
+                        columns=["tag", "date"])
+    groups = [{"name": "🍷 Alcohol", "tags": ["🍷 Wine", "🍺 Beer"], "weights": {"🍺 Beer": 2}}]
+    times = goal(type="tag_group", name="🍷 Alcohol", max=2.0)
+    days = {**times, "unit": "days"}
+    week = (date(2026, 3, 16), date(2026, 3, 23))
+    assert goal_amount(times, goal_events(None, times, tags, groups), *week) == 6.0
+    # Several drinks on one day are one day, whatever their weight.
+    sub = goal_events(None, days, tags, groups)
+    assert goal_amount(days, sub, *week) == 2.0
+    assert goal_amount(days, sub, *week, now=ts("2026-03-18 12:00")) == 1.0
+    wine = goal(type="tag", name="🍷 Wine", unit="days", max=1.0)
+    assert goal_amount(wine, goal_events(None, wine, tags), *week) == 1.0
+    r = evaluate_goal(events(("Work", "2026-03-10 09:00", "2026-03-10 10:00", "Work")), days,
+                      ts("2026-03-24 12:00"), history=4, tags=tags, groups=groups)
+    assert r["history"]["value"].tolist() == [1.0, 2.0]
+    assert r["streak"] == 2
+    # A weight of 0 still means a tag doesn't count.
+    no_beer = [{**groups[0], "weights": {"🍺 Beer": 0}}]
+    assert goal_amount(days, goal_events(None, days, tags, no_beer), *week) == 1.0
+    # No tags at all.
+    assert goal_amount(days, goal_events(None, days, tags.iloc[0:0], groups), *week) == 0.0
+
+
+def test_goals_counting_days_text():
+    g = goal(type="tag", name="🧘 Meditation", unit="days", min=5.0)
+    assert goal_target_text(g) == "≥ 5 days"
+    assert goal_target_text({**g, "min": None, "max": 1.0}) == "≤ 1 day"
+    assert (format_goal_amount(g, 1.0), format_goal_amount(g, 3.0)) == ("1 day", "3 days")
+    assert goal_status(g, 4.0, 4.0) == ("behind", "⚠️ 1 day to go")
+    assert next_goal_status(g, 2.0) == ("behind", "⚠️ 3 days to go")
+    # Only tag goals can count days.
+    assert goal_target_text(goal(unit="days", min=5.0)) == "≥ 5h"
+
+
 def test_evaluate_goal_history_and_streak():
     # Sport 2h in each of the 3 weeks before the week of 23 March, then nothing.
     df = events(*[("Run", f"2026-03-{d:02d} 18:00", f"2026-03-{d:02d} 20:00", "Sport") for d in (2, 9, 16)],

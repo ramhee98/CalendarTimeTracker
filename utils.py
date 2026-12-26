@@ -819,13 +819,14 @@ def _clean_number(value):
 
 def load_goals():
     """Goals as a list of {type, name, period, min, max} dicts, plus
-    "unit": "times" for event goals counting events instead of hours.
+    "unit": "times" for event goals counting events instead of hours, or
+    "unit": "days" for tag goals counting days instead of every occurrence.
 
     type: "calendar", "category", "event" (event names matching `name`
     as on the Search page), "tag" or "tag_group";
     period: "day", "week" or "month".
     """
-    from analysis import GOAL_TYPES, PERIODS
+    from analysis import GOAL_TYPES, PERIODS, TAG_GOAL_TYPES
 
     try:
         with open(GOALS_FILE, "r", encoding="utf-8") as f:
@@ -843,6 +844,8 @@ def load_goals():
         }
         if goal["type"] == "event" and g.get("unit") == "times":
             goal["unit"] = "times"
+        elif goal["type"] in TAG_GOAL_TYPES and g.get("unit") == "days":
+            goal["unit"] = "days"
         if goal["name"] and goal["type"] in GOAL_TYPES \
                 and goal["period"] in PERIODS \
                 and (goal["min"] is not None or goal["max"] is not None):
