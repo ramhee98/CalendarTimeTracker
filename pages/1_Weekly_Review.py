@@ -134,7 +134,9 @@ color_mapping = df.groupby("group")["color"].first().to_dict()
 chart_df = compare.melt(id_vars=group_label, value_vars=["This week", avg_col], var_name="series", value_name="hours")
 st.altair_chart(
     alt.Chart(chart_df).mark_bar().encode(
-        x=alt.X(f"{group_label}:N", sort=compare[group_label].tolist(), axis=alt.Axis(labelAngle=-45), title=""),
+        # labelOverlap=False: Vega otherwise hides every other name.
+        x=alt.X(f"{group_label}:N", sort=compare[group_label].tolist(),
+                axis=alt.Axis(labelAngle=-45, labelOverlap=False), title=""),
         y=alt.Y("hours:Q", title="Hours"),
         xOffset=alt.XOffset("series:N", sort=["This week", avg_col]),
         color=alt.Color("series:N", title="", scale=alt.Scale(domain=["This week", avg_col], range=["#1f77b4", "#bbbbbb"])),

@@ -230,7 +230,8 @@ if not combined.empty:
         alt.Chart(combined)
         .mark_bar()
         .encode(
-            x=alt.X("group:N", title=group_mode.title(), axis=alt.Axis(labelAngle=-45)),
+            # labelOverlap=False: Vega otherwise hides every other name.
+            x=alt.X("group:N", title=group_mode.title(), axis=alt.Axis(labelAngle=-45, labelOverlap=False)),
             y=alt.Y("duration_hours:Q", title="Hours"),
             color=alt.Color("period:N", title="Period"),
             xOffset="period:N",
