@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from utils import (
     CHART_WIDTH,
     load_events_for_page, build_events_df, render_accuracy_settings,
-    select_group_mode, load_goals, load_tag_occurrences, load_tag_groups,
+    select_group_mode, load_active_goals, inactive_calendar_names, load_tag_occurrences, load_tag_groups,
     load_app_settings, goal_estimate_kind, goal_frame, goal_estimate, goal_counted_frame, long_events_mask,
     sleep_calendar_mask,
     sort_key_col, sortable_table, GOAL_TYPE_LABELS,
@@ -160,7 +160,7 @@ if change_lines and n_weeks:
         st.markdown(f"- {line}")
 
 # --- Goals ---
-weekly_goals = [g for g in load_goals() if g["period"] == "week"]
+weekly_goals = [g for g in load_active_goals() if g["period"] == "week"]
 goal_lines = []
 if weekly_goals:
     st.subheader("🎯 Weekly Goals")
@@ -211,12 +211,16 @@ lead = st.radio(
 # Sleep and Oura activity are recorded after the fact, so they're never planned.
 recorded_after = set(df.loc[sleep_calendar_mask(df, accuracy), "calendar"]) | {
     c for c, events in df.groupby("calendar") if is_oura_activity(events)}
+# Plans saved before a calendar was hidden still contain it, but its actual
+# hours aren't loaded, so it's left out of both sides.
+not_compared = recorded_after | inactive_calendar_names()
 group_of = df.groupby("calendar")["group"].first().to_dict()
 
 
 def by_group(hours):
-    """{calendar: hours} -> hours per group, without calendars recorded after the fact."""
-    series = pd.Series({c: h for c, h in hours.items() if c not in recorded_after}, dtype=float)
+    """{calendar: hours} -> hours per group, without calendars recorded after
+    the fact and hidden or deactivated ones."""
+    series = pd.Series({c: h for c, h in hours.items() if c not in not_compared}, dtype=float)
     return series.groupby(lambda c: group_of.get(c, c)).sum() if not series.empty else series
 
 

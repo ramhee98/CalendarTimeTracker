@@ -186,7 +186,22 @@ def parse_ics_from_url(url, calendar_name):
         return load_cached_events(url).to_dict("records")
 
 
-def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars.txt"):
+# "status" of a calendar in calendars.json (missing = active). Hidden ones
+# keep syncing but are left out of every page; deactivated ones aren't
+# fetched either. Both keep their configuration and cached events.
+CALENDAR_STATUSES = ("active", "hidden", "deactivated")
+SYNCED_STATUSES = ("active", "hidden")
+
+
+def calendar_status_of(calendar):
+    """Status of a calendars.json entry; unknown values count as active."""
+    status = str(calendar.get("status") or "active").strip().lower()
+    return status if status in CALENDAR_STATUSES else "active"
+
+
+def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars.txt", statuses=("active",)):
+    """(calendars, "json" or "txt") from the calendar config, only those with
+    one of `statuses`: by default the active ones, which the pages show."""
     try:
         category_colors = {}
 
@@ -209,7 +224,7 @@ def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars
                 custom_name = calendar.get("custom_name", "") or "Unnamed"
                 if is_tag_calendar(calendar):
                     calendars.append({"url": url, "custom_name": custom_name, "category": None,
-                                      "color": None, "type": "tags"})
+                                      "color": None, "type": "tags", "status": calendar_status_of(calendar)})
                     continue
                 category = calendar.get("category", custom_name)
                 color_from_json = calendar.get("color")
@@ -226,8 +241,11 @@ def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars
                     "category": category,
                     "color": color,
                     "type": "time",
+                    "status": calendar_status_of(calendar),
                 })
-            return calendars, "json"
+            # Filtered last, so hiding a calendar doesn't shift the automatic
+            # colors of the others.
+            return [c for c in calendars if c["status"] in statuses], "json"
 
         elif os.path.exists(txt_file):
             filetype = txt_file
@@ -249,8 +267,8 @@ def load_calendar_urls(calendars_json_file="calendars.json", txt_file="calendars
                     if category not in category_colors:
                         category_colors[category] = random_distinct_color(len(category_colors), total_colors)
                     calendars.append({"url": url, "custom_name": custom_name, "category": category,
-                                      "color": category_colors[category], "type": "time"})
-            return calendars, "txt"
+                                      "color": category_colors[category], "type": "time", "status": "active"})
+            return [c for c in calendars if c["status"] in statuses], "txt"
 
         return None, None
 
@@ -285,13 +303,14 @@ def drop_summary_events(events, keep_plans=False):
 def load_all_events(kind="time", sync_all=None, keep_plans=False):
     """Sync calendars and return the events of `kind` ("time" or "tags").
 
-    By default every configured calendar is synced, so a Sync on any page
-    also refreshes the others. With the "sync_scope" setting "page", only
+    By default every calendar that isn't deactivated is synced, so a Sync on
+    any page also refreshes the others; hidden ones are synced but their
+    events aren't returned. With the "sync_scope" setting "page", only
     calendars of `kind` are fetched. `sync_all=True` (Home) always syncs
     every calendar.
     """
     try:
-        calendar_data, source_type = load_calendar_urls()
+        calendar_data, source_type = load_calendar_urls(statuses=SYNCED_STATUSES)
         if not calendar_data:
             return None, None
 
@@ -306,7 +325,7 @@ def load_all_events(kind="time", sync_all=None, keep_plans=False):
             custom_name = calendar_info["custom_name"]
             category = calendar_info["category"]
             color = calendar_info["color"]
-            if calendar_info["type"] != kind:
+            if calendar_info["type"] != kind or calendar_info["status"] != "active":
                 continue
             events = [dict(e) for e in events]  # don't mutate the st.cache_data result
             for event in events:
@@ -851,6 +870,57 @@ def load_goals():
                 and (goal["min"] is not None or goal["max"] is not None):
             goals.append(goal)
     return goals
+
+
+def _shown_names(calendar):
+    """Names a calendar's events are shown under: its own, or for unnamed
+    calendars the feed's name stored with the cached events."""
+    if calendar["custom_name"] != "Unnamed":
+        return {normalize_calendar_name(calendar["custom_name"])}
+    cached = read_events_csv(get_cache_file_path(calendar["url"]))
+    names = cached["calendar"].dropna().unique() if "calendar" in cached else []
+    return {normalize_calendar_name(str(n)) for n in names} or {"Unnamed"}
+
+
+def inactive_calendar_names():
+    """Names of hidden and deactivated calendars that no active calendar shares."""
+    calendars, _ = load_calendar_urls(statuses=CALENDAR_STATUSES)
+    inactive = [c for c in calendars or [] if c["status"] != "active"]
+    if not inactive:
+        return set()
+    active = [c for c in calendars if c["status"] == "active"]
+    return set().union(*map(_shown_names, inactive)) - set().union(*map(_shown_names, active))
+
+
+def split_paused_goals(goals):
+    """(active, paused) goals. A goal is paused while every calendar it
+    counts is hidden or deactivated: its calendar, all calendars of its
+    category, or for tag goals all tag calendars. Otherwise it would look
+    like nothing was done."""
+    calendars, _ = load_calendar_urls(statuses=CALENDAR_STATUSES)
+    calendars = calendars or []
+    if all(c["status"] == "active" for c in calendars):
+        return list(goals), []
+    names = inactive_calendar_names()
+    categories = {s: {c["category"] for c in calendars if c["type"] != "tags" and (c["status"] == "active") == s}
+                  for s in (True, False)}
+    tag_states = [c["status"] == "active" for c in calendars if c["type"] == "tags"]
+
+    def is_paused(goal):
+        if goal["type"] == "calendar":
+            return goal["name"] in names
+        if goal["type"] == "category":
+            return goal["name"] in categories[False] - categories[True]
+        if goal["type"] in ("tag", "tag_group"):
+            return bool(tag_states) and not any(tag_states)
+        return False
+
+    return [g for g in goals if not is_paused(g)], [g for g in goals if is_paused(g)]
+
+
+def load_active_goals():
+    """`load_goals` without paused goals (see split_paused_goals)."""
+    return split_paused_goals(load_goals())[0]
 
 
 def save_goals(goals):
@@ -1468,11 +1538,11 @@ def health_thresholds(settings=None):
 
 
 def calendar_health_rows(settings=None):
-    """(calendar info, status) for every configured calendar, in config order."""
+    """(calendar info, status) for every calendar that isn't deactivated, in config order."""
     from calendar_health import calendar_status, load_health
     from calendar_store import hash_url
 
-    calendars, _ = load_calendar_urls()
+    calendars, _ = load_calendar_urls(statuses=SYNCED_STATUSES)
     data = load_health()["calendars"]
     thresholds = health_thresholds(settings)
     return [(c, calendar_status(data.get(hash_url(c["url"]), {}).get("checks", []), thresholds=thresholds))
@@ -1495,9 +1565,9 @@ def render_health_banner():
 
 
 def sync_all_calendars_quietly(source="background"):
-    """Fetch every configured calendar into the CSV cache without Streamlit
+    """Fetch every calendar that isn't deactivated into the CSV cache without Streamlit
     (scheduled `plan_snapshots.py --sync`). Returns the names that failed."""
-    calendar_data, _ = load_calendar_urls()
+    calendar_data, _ = load_calendar_urls(statuses=SYNCED_STATUSES)
     calendars = calendar_data or []
 
     def fetch(c):
@@ -1544,7 +1614,7 @@ def goals_behind(now=None):
     expected) events, late enough in it (GOAL_BANNER_WHEN_LEFT)."""
     from analysis import is_tag_goal, local_midnight
 
-    goals = load_goals()
+    goals = load_active_goals()
     if not any(g["min"] is not None for g in goals):
         return []
     events, _ = load_all_events_from_cache()

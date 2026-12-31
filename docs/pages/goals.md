@@ -15,6 +15,7 @@ Set targets and see whether you're living the week you intended, with free slots
   - 🏷️ a **tag** or 🔖 a **tag group** from the [Tags](tags.md) page: how often it occurs, e.g. "☕ Coffee ≤ 2× per day" or "🧘 Meditation ≥ 5× per week". Tag names match the Tags page (variants merged, hidden tags left out); a tag group goal follows the group's current members and weights (with Flat White = 2, "☕ Coffee ≤ 4× per day" means 4 shots). With **Count: days** a day counts once, however often the tag occurs on it and whatever its weight (tags with weight 0 still don't count), e.g. "🍷 Alcohol ≤ 2 days per week", where 3 drinks on one evening count as 1.
 - **Per day, week or month**: weeks run Monday–Sunday.
 - **Editing**: open **✏️ Edit goals** and pick the target from one list where every entry shows its type, so a calendar and a category with the same name can't be mixed up. Event name targets are added below the table first (before editing rows, since adding one resets unsaved edits). Goals are stored in `goals.json`.
+- **Paused goals**: a goal is paused while all the calendars it counts are [hidden or deactivated](../configuration.md#hiding-or-deactivating-a-calendar).
 
 ## What you see
 

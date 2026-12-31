@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from calendar_store import update_event_store, expand_calendar_events, decode_ics_response, is_free_event, parse_ics
-from utils import clear_event_caches, load_calendar_urls
+from utils import SYNCED_STATUSES, clear_event_caches, load_calendar_urls
 import requests
 import os
 from datetime import timezone
@@ -28,7 +28,7 @@ def get_wr_calname(url):
         print(f"Could not read calendar name for {url}: {e}")
     return url  # fallback label
 
-calendar_data, source_type = load_calendar_urls()
+calendar_data, source_type = load_calendar_urls(statuses=SYNCED_STATUSES)
 https_calendars = [calendar for calendar in calendar_data if calendar["url"].startswith("https://") or calendar["url"].startswith("file://")]
 
 if not https_calendars:

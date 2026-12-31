@@ -49,8 +49,21 @@ Secret addresses give read access to your calendar, so treat them like passwords
 | `category` | Groups calendars for "View data by: Category"; defaults to the name |
 | `color` | Hex color like `#33FF57`; without it a distinct color is picked |
 | `type` | `"tags"` for a [tag calendar](#tag-calendars); leave it out for normal calendars |
+| `status` | `"hidden"` or `"deactivated"`, see [below](#hiding-or-deactivating-a-calendar); leave it out for active calendars |
 
 Keys the app doesn't know are kept when you edit calendars on the Settings page. The previous file is saved as `calendars.json.bak`.
+
+### Hiding or deactivating a calendar
+
+| `status` | Synced | Shown and counted |
+|---|---|---|
+| `"active"` (default) | yes | yes |
+| `"hidden"` | yes | no |
+| `"deactivated"` | no | no |
+
+Hidden and deactivated calendars are left out of every page, total and free-slot suggestion (they don't block time and aren't used as a sleep source). Their settings and cached events are kept, so setting them back to active brings everything back. Goals are paused while all the calendars they count are hidden or deactivated. For tag goals, that means all tag calendars.
+
+Use hidden for a feed that only serves recent events: a deactivated calendar misses whatever drops out of its feed in the meantime.
 
 ### `calendars.txt`
 
@@ -62,7 +75,7 @@ https://example.com/calendar2.ics  # Personal calendar
 file:///home/user/calendar.ics
 ```
 
-Categories and colors need `calendars.json`. The Settings page converts a `calendars.txt` setup to `calendars.json` in one click.
+Categories, colors and statuses need `calendars.json`. The Settings page converts a `calendars.txt` setup to `calendars.json` in one click.
 
 ## Tag calendars
 

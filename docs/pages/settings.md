@@ -8,7 +8,8 @@ Manage the app from the browser: forms for the common settings, plus a raw text 
 
 ## 📅 Calendars
 
-- Add, edit and remove calendars in `calendars.json`: URL, name, type (`time` or `tags`), category and color.
+- Add, edit and remove calendars in `calendars.json`: URL, name, type (`time` or `tags`), status, category and color.
+- **Status**: `active`, `hidden` (keeps syncing, but left out of every page) or `deactivated` (not synced either). Settings and cached events are kept, see [Configuration](../configuration.md#hiding-or-deactivating-a-calendar).
 - Checks for missing or duplicate URLs, Google Calendar sharing links and invalid colors. The previous file is kept as `calendars.json.bak`, and keys added by hand are preserved.
 - A URL tester checks that a link returns a valid iCal feed.
 - Setups that still use `calendars.txt` can be converted in one click.

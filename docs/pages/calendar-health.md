@@ -15,6 +15,8 @@ Every fetch records one check per calendar: the 🔄 Sync buttons on the pages a
 - **Can it be read?** Broken feeds, and how many events had to be skipped.
 - **Content**: number of events, fetch time, and when anything in the feed last changed (`LAST-MODIFIED`).
 
+Hidden calendars are checked too, since they keep syncing. Deactivated calendars aren't fetched or listed.
+
 ## Status
 
 - 🟢 **OK**

@@ -12,8 +12,8 @@ import tzlocal
 from analysis import DAY_GROUPS, SLEEP_ESTIMATES, WEEKDAY_ABBR, is_all_day, merge_tag_variants, tag_occurrences
 from calendar_store import decode_ics_response, get_cache_file_path, hash_url
 from utils import (
-    clear_event_caches,
-    CALENDARS_JSON, DEFAULT_APP_SETTINGS, LONG_EVENT_MODES, ensure_ics_content, fetch_and_parse_ics, load_all_events_from_cache, load_app_settings, run_parallel,
+    calendar_status_of, clear_event_caches, inactive_calendar_names,
+    CALENDARS_JSON, CALENDAR_STATUSES, SYNCED_STATUSES, DEFAULT_APP_SETTINGS, LONG_EVENT_MODES, ensure_ics_content, fetch_and_parse_ics, load_all_events_from_cache, load_app_settings, run_parallel,
     load_calendar_urls, load_tag_groups, normalize_calendar_name, normalize_time, read_calendars_config,
     save_app_settings, slot_blocker, write_calendars_config, write_file_with_backup, sort_key_col, sortable_table,
 )
@@ -36,7 +36,7 @@ def flash(msg):
 
 
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
-EDITED_KEYS = ("url", "custom_name", "type", "category", "color")
+EDITED_KEYS = ("url", "custom_name", "type", "status", "category", "color")
 CALENDAR_TYPES = ("time", "tags")
 
 
@@ -104,6 +104,21 @@ tab_calendars, tab_display, tab_tags, tab_slots, tab_cache, tab_raw = st.tabs(
 # =====================================================================
 # Calendars
 # =====================================================================
+def inactive_source_warnings(settings):
+    """Notes for hidden or deactivated calendars the sleep settings rely on."""
+    mode = settings["slots_sleep_mode"]
+    used = []
+    if mode in ("calendar", "calendar_plan"):
+        used.append(("sleep calendar", settings["slots_sleep_calendar"]))
+    if mode == "calendar_plan":
+        used.append(("bedtime plan calendar", settings["slots_plan_calendar"]))
+    if mode == "markers":
+        used.append(("calendar with your sleep events", settings["slots_marker_calendar"]))
+    inactive = inactive_calendar_names()
+    return [f"'{name}' is your {role} (💡 Free slots tab) but isn't active, so its events aren't used there."
+            for role, name in used if name and name in inactive]
+
+
 def render_calendars_tab():
     has_json = os.path.exists(CALENDARS_JSON)
     if not has_json and os.path.exists("calendars.txt"):
@@ -135,13 +150,16 @@ def render_calendars_tab():
         "Leave **Category** empty to use the name, and **Color** empty for an automatic color. "
         "Set **Type** to `tags` for calendars of markers rather than time blocks, such as "
         "[Oura tags](https://github.com/ramhee98/oura-tags-ical) (☕ Coffee, 🍺 Beer): they're counted "
-        "on the Tags page and left out of all hour totals."
+        "on the Tags page and left out of all hour totals. "
+        "Set **Status** to `hidden` to leave a calendar out of every page while it keeps syncing, or to "
+        "`deactivated` to stop syncing it too. Its settings and cached events are kept either way."
     )
     editor_df = pd.DataFrame(
         [{k: str(c.get(k, "") or "") for k in EDITED_KEYS} for c in config["calendars"]],
         columns=list(EDITED_KEYS),
     ).astype("object")
     editor_df["type"] = ["tags" if str(t).lower() == "tags" else "time" for t in editor_df["type"]]
+    editor_df["status"] = [calendar_status_of(c) for c in config["calendars"]]
     edited = st.data_editor(
         editor_df,
         num_rows="dynamic",
@@ -155,6 +173,11 @@ def render_calendars_tab():
                 "Type", options=list(CALENDAR_TYPES), default="time", required=True,
                 help="time = events with durations, tags = markers counted on the Tags page "
                      "(category and color are ignored)",
+            ),
+            "status": st.column_config.SelectboxColumn(
+                "Status", options=list(CALENDAR_STATUSES), default="active", required=True,
+                help="active = synced and shown, hidden = synced but not shown on any page, "
+                     "deactivated = neither synced nor shown",
             ),
             "category": st.column_config.TextColumn("Category"),
             "color": st.column_config.TextColumn("Color", help="Hex color like #33FF57", validate=r"^(#[0-9a-fA-F]{6})?$"),
@@ -179,7 +202,7 @@ def render_calendars_tab():
         seen_urls, seen_names = set(), {}
         for i, row in edited.reset_index(drop=True).iterrows():
             values = {k: ("" if pd.isna(row[k]) else str(row[k]).strip()) for k in EDITED_KEYS}
-            if not any(v for k, v in values.items() if k != "type"):
+            if not any(v for k, v in values.items() if k not in ("type", "status")):
                 continue  # empty row
             url, name, color = values["url"], values["custom_name"], values["color"]
             label = f"Row {i + 1}" + (f" ({name})" if name else "")
@@ -207,6 +230,8 @@ def render_calendars_tab():
             entry = {"url": url, **{k: values[k] for k in ("custom_name", "category", "color") if values[k]}, **entry}
             if values["type"] == "tags":
                 entry["type"] = "tags"  # omitted for normal time calendars
+            if values["status"] in CALENDAR_STATUSES[1:]:
+                entry["status"] = values["status"]  # omitted for active calendars
             new_calendars.append(entry)
 
         if problems:
@@ -219,12 +244,17 @@ def render_calendars_tab():
             clear_event_caches()
             added = len(seen_urls - set(originals))
             removed = len(set(originals) - seen_urls)
+            reactivated = sum(1 for c in new_calendars if calendar_status_of(c) != "deactivated"
+                              and calendar_status_of(originals.get(c["url"], {})) == "deactivated")
+            st.session_state.pop("loaded_events", None)  # Social Analysis reloads its calendars
             flash(
                 f"Saved {len(new_calendars)} calendar(s) to {CALENDARS_JSON} "
                 f"(previous version kept as {CALENDARS_JSON}.bak)."
                 + (f" {added} new: sync them on the Cache & sync tab." if added else "")
+                + (f" {reactivated} no longer deactivated: sync to fetch what changed meanwhile." if reactivated else "")
                 + (f" {removed} removed: their cached events stay until you clean up unused cache files." if removed else "")
             )
+            warnings += inactive_source_warnings(load_app_settings())
             for w in warnings:
                 flash("Note: " + w)
             st.rerun()
@@ -428,7 +458,7 @@ def known_tags(merge):
 
 
 def render_tags_tab():
-    calendars, _ = load_calendar_urls()
+    calendars, _ = load_calendar_urls(statuses=CALENDAR_STATUSES)
     tag_calendar_names = sorted({normalize_calendar_name(c["custom_name"])
                                  for c in (calendars or []) if c.get("type") == "tags"})
     if not tag_calendar_names:
@@ -456,6 +486,9 @@ def render_tags_tab():
         top_n = st.number_input("How many of the most frequent", min_value=1, max_value=20,
                                 value=int(settings["tags_chart_top_n"]), step=1)
         fixed_options = group_names + [t for t in tags if t not in group_names]
+        if any(c["type"] == "tags" and c["status"] != "active" for c in calendars):
+            # Keep saved tags that may come from a hidden calendar.
+            fixed_options += [t for t in settings["tags_chart_fixed"] if t not in fixed_options]
         fixed = st.multiselect(
             "Fixed list (groups and tags, in this order)",
             fixed_options,
@@ -634,7 +667,8 @@ def reset_slot_widgets():
 
 def render_slots_tab():
     settings = load_app_settings()
-    calendars, _ = load_calendar_urls()
+    # Hidden and deactivated calendars stay listed, so saving keeps their choices.
+    calendars, _ = load_calendar_urls(statuses=CALENDAR_STATUSES)
     calendars = calendars or []
     time_calendars = sorted({normalize_calendar_name(c["custom_name"]) for c in calendars if c.get("type") != "tags"})
     all_calendars = sorted({normalize_calendar_name(c["custom_name"]) for c in calendars})
@@ -685,7 +719,7 @@ def render_slots_tab():
         "All-day events block the whole day", value=bool(settings["slots_all_day_blocks"]), key="slots_all_day",
         help="E.g. trips or holidays. Off = all-day events never block.",
     )
-    st.caption("Tag calendars never block. Events marked as free are only known after a sync.")
+    st.caption("Tag calendars and hidden or deactivated calendars never block. Events marked as free are only known after a sync.")
 
     # --- Weekly schedule ---
     st.markdown("**Blocked every week**")
@@ -770,6 +804,10 @@ def render_slots_tab():
             wake_times = {d: hm(cols[i].time_input(d, to_time(wake_times.get(d), "07:00"),
                                                    step=timedelta(minutes=5), key=f"slots_wake_{d}"))
                           for i, d in enumerate(WEEKDAY_ABBR)}
+    for warning in inactive_source_warnings({
+            "slots_sleep_mode": sleep_mode, "slots_sleep_calendar": sleep_calendar,
+            "slots_plan_calendar": plan_calendar, "slots_marker_calendar": marker_calendar}):
+        st.warning(warning)
     if sleep_mode != "none":
         c1, c2 = st.columns(2)
         winddown = c1.number_input("Time to do nothing before going to bed (minutes)", 0, 240,
@@ -866,8 +904,11 @@ with tab_slots:
 # Cache & sync
 # =====================================================================
 with tab_cache:
-    calendars, _ = load_calendar_urls()
+    # Every calendar, so the cache files of hidden and deactivated ones
+    # don't end up under "Unused cache files".
+    calendars, _ = load_calendar_urls(statuses=CALENDAR_STATUSES)
     calendars = calendars or []
+    synced = [c for c in calendars if c["status"] in SYNCED_STATUSES]
     st.caption(
         "Events are cached as CSV files in `data/`. While the app is running, all calendars sync "
         "automatically every 24 hours. Events older than 30 days stay in the cache even after they "
@@ -933,7 +974,7 @@ with tab_cache:
     for c in calendars:
         path = get_cache_file_path(c["url"])
         info = cache_info(path)
-        rows.append({"Calendar": c["custom_name"], "Type": c.get("type", "time"),
+        rows.append({"Calendar": c["custom_name"], "Type": c.get("type", "time"), "Status": c["status"],
                      "Category": c["category"] or "—", **info})
         if c.get("type") != "tags" and looks_like_tags(path):
             tag_hints.append(c["custom_name"])
@@ -956,7 +997,8 @@ with tab_cache:
         selected = calendars[choice]
         with c2:
             st.write("")
-            if st.button("🔄 Sync this calendar", width="stretch"):
+            if st.button("🔄 Sync this calendar", width="stretch", disabled=selected["status"] == "deactivated",
+                         help="Deactivated calendars aren't synced." if selected["status"] == "deactivated" else None):
                 with st.spinner(f"Syncing {selected['custom_name']}..."):
                     try:
                         events = fetch_and_parse_ics(selected["url"], selected["custom_name"])
@@ -967,19 +1009,19 @@ with tab_cache:
                         st.error(f"Sync failed for {selected['custom_name']}: {e}")
         with c3:
             st.write("")
-            if st.button("🔄 Sync all calendars", width="stretch"):
-                progress = st.progress(0.0, text=f"Syncing {len(calendars)} calendar(s)...")
+            if st.button("🔄 Sync all calendars", width="stretch", disabled=not synced):
+                progress = st.progress(0.0, text=f"Syncing {len(synced)} calendar(s)...")
                 results = run_parallel(
-                    lambda c: fetch_and_parse_ics(c["url"], c["custom_name"]), calendars,
-                    on_done=lambda n: progress.progress(n / len(calendars), text=f"Synced {n} of {len(calendars)}..."),
+                    lambda c: fetch_and_parse_ics(c["url"], c["custom_name"]), synced,
+                    on_done=lambda n: progress.progress(n / len(synced), text=f"Synced {n} of {len(synced)}..."),
                 )
-                failed = [f"{c['custom_name']}: {r}" for c, r in zip(calendars, results) if isinstance(r, Exception)]
+                failed = [f"{c['custom_name']}: {r}" for c, r in zip(synced, results) if isinstance(r, Exception)]
                 progress.empty()
                 clear_event_caches()
                 for f in failed:
                     st.error(f)
                 if not failed:
-                    flash(f"Synced {len(calendars)} calendar(s).")
+                    flash(f"Synced {len(synced)} calendar(s).")
                     st.rerun()
 
         with st.expander(f"🗑️ Clear the cache of {selected['custom_name']}"):
@@ -1053,7 +1095,7 @@ with tab_cache:
 # File -> (what it holds, required top-level list key or None, session
 # state keys that hold a copy of it and must be reloaded after a save)
 CONFIG_FILES = {
-    "calendars.json": ("Calendars: URL, name, type, category, color", "calendars", []),
+    "calendars.json": ("Calendars: URL, name, type, status, category, color", "calendars", ["loaded_events"]),
     "calendars.txt": ("Calendars, one URL per line (only used without calendars.json)", None, []),
     "app_settings.json": ("Settings from this page", None, ["tags_chart_selection"]),
     "goals.json": ("Goals", "goals", []),
@@ -1080,6 +1122,8 @@ def validate_config(name, text):
         for i, c in enumerate(data.get("calendars", []), start=1):
             if not isinstance(c, dict) or not str(c.get("url", "")).strip():
                 return f"Calendar {i} needs a \"url\"."
+            if c.get("status") and str(c["status"]).strip().lower() not in CALENDAR_STATUSES:
+                return f"Calendar {i}: \"status\" must be one of {', '.join(CALENDAR_STATUSES)}."
     if name == "tag_groups.json":
         for i, g in enumerate(data.get("groups", []), start=1):
             weights = g.get("weights", {}) if isinstance(g, dict) else {}

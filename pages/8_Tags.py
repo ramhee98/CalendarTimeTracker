@@ -12,7 +12,7 @@ from analysis import (
 from utils import (
     events_frame,
     CHART_WIDTH,
-    load_app_settings, load_calendar_urls, load_events_for_page, load_tag_groups,
+    CALENDAR_STATUSES, load_app_settings, load_calendar_urls, load_events_for_page, load_tag_groups,
     save_tag_groups, select_month_range, sort_key_col, sortable_table,
 )
 
@@ -28,6 +28,10 @@ settings = load_app_settings()
 
 calendars, _ = load_calendar_urls()
 tag_calendars = [c for c in (calendars or []) if c.get("type") == "tags"]
+if not tag_calendars and any(c["type"] == "tags" for c in load_calendar_urls(statuses=CALENDAR_STATUSES)[0] or []):
+    st.info("Your tag calendars are hidden or deactivated. Set their **Status** to `active` in "
+            "Settings → 📅 Calendars to see them here.")
+    st.stop()
 if not tag_calendars:
     st.info(
         "No tag calendars configured yet. Add a calendar of markers, for example from "

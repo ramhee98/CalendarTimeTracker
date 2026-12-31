@@ -14,7 +14,7 @@ from utils import (
     default_view_index,
     load_calendar_urls, load_all_events, load_all_events_from_cache, parse_ics_from_url,
     select_month_range, render_accuracy_settings, apply_accuracy_settings,
-    build_events_df, events_frame, long_events_mask, record_plan_snapshot, load_goals, render_goal_progress, evaluate_goals, render_health_banner, load_tag_occurrences, load_tag_groups,
+    build_events_df, events_frame, long_events_mask, record_plan_snapshot, load_active_goals, render_goal_progress, evaluate_goals, render_health_banner, load_tag_occurrences, load_tag_groups,
 )
 from analysis import (
     clip_to_range, find_overlaps, union_hours, is_tag_goal,
@@ -636,7 +636,7 @@ if all_events:
     full_df = build_events_df(all_events, accuracy)
     full_df["group"] = full_df[group_mode]
     now = pd.Timestamp.now(tz=full_df["start"].dt.tz)
-    goals = load_goals()
+    goals = load_active_goals()
     if goals:
         st.subheader("🎯 Goals")
         has_tag_goals = any(is_tag_goal(g) for g in goals)

@@ -70,7 +70,7 @@ def check_calendars(calendars):
 settings = load_app_settings()
 rows = calendar_health_rows(settings)
 if not rows:
-    st.info("No calendars configured yet. Add them on the Settings page.")
+    st.info("No calendars to check. Add or activate them on the Settings page.")
     st.stop()
 
 now = datetime.now(timezone.utc)
@@ -102,7 +102,7 @@ for c, s in rows:
     table.append({
         "Status": f"{icon} {label}",
         "Calendar": c["custom_name"],
-        "Type": c.get("type", "time"),
+        "Type": c.get("type", "time") + (" (hidden)" if c["status"] == "hidden" else ""),
         "Last check": ago(s["last_check"], now),
         sort_key_col("Last check"): seconds_ago(s["last_check"], now),
         "Last good fetch": ago(s["last_good"], now),
@@ -126,7 +126,7 @@ st.dataframe(
 )
 st.caption(
     f"🔴 Failing = {settings.get('health_fail_threshold', 2)} or more failed fetches in a row; a single failure is "
-    "only a 🟡 warning. Thresholds and the banner on the other pages are set in Settings → 💾 Cache & sync."
+    "only a 🟡 warning. Deactivated calendars aren't fetched, so they aren't listed. Thresholds and the banner on the other pages are set in Settings → 💾 Cache & sync."
 )
 
 # --- Details of one calendar ---

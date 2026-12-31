@@ -4,7 +4,7 @@ import altair as alt
 from datetime import date, timedelta
 from utils import (
     CHART_WIDTH,
-    load_events_for_page, build_events_df, render_accuracy_settings, select_group_mode, load_goals,
+    load_events_for_page, build_events_df, render_accuracy_settings, select_group_mode, load_active_goals,
     load_tag_occurrences, load_tag_groups, load_app_settings, goal_estimate_kind, goal_frame, goal_counted_frame,
     long_events_mask, sleep_calendar_mask, sort_key_col, sortable_table, GOAL_TYPE_LABELS,
 )
@@ -190,7 +190,7 @@ if not tags.empty:
         tag_lines = [f"{t}: {n}×" for t, n in counts.head(5).items()]
 
 # --- Goals ---
-goals = load_goals()
+goals = load_active_goals()
 goal_lines = []
 if goals:
     st.subheader("🎯 Goals")

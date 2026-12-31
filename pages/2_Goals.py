@@ -5,7 +5,7 @@ import altair as alt
 from utils import (
     CHART_WIDTH,
     load_events_for_page, build_events_df, render_accuracy_settings,
-    load_goals, save_goals, render_goal_progress, render_next_goal_progress, goal_type_label, GOAL_TYPE_LABELS,
+    load_goals, split_paused_goals, save_goals, render_goal_progress, render_next_goal_progress, goal_type_label, GOAL_TYPE_LABELS,
     load_tag_occurrences, load_tag_groups, load_app_settings, slot_blocker, evaluate_goals, goal_estimate_kind,
     sort_key_col, sortable_table,
 )
@@ -27,6 +27,7 @@ with st.spinner("Processing calendar data..."):
     df = build_events_df(all_events, accuracy)
 
 goals = load_goals()
+active_goals, paused_goals = split_paused_goals(goals)
 tags = load_tag_occurrences()
 tag_groups = load_tag_groups()
 calendars = sorted(df["calendar"].dropna().unique().tolist())
@@ -135,7 +136,8 @@ with st.expander("✏️ Edit goals", expanded=not goals):
             # times; tags count times unless set to days.
             wrong_unit = (goal_type in ("calendar", "category") and unit in ("times", "days")
                           or goal_type == "event" and unit == "days")
-            if goal["type"] != "event" and goal["name"] not in known_names[goal["type"]]:
+            if (goal["type"] != "event" and goal["name"] not in known_names[goal["type"]]
+                    and not split_paused_goals([goal])[1]):
                 problems.append(f"Row {i + 1}: no {GOAL_TYPE_LABELS[goal['type']][1].lower()} "
                                 f"named '{goal['name']}'.")
             elif wrong_unit:
@@ -161,6 +163,12 @@ if not goals:
             "☕ Coffee · day · Max 2.")
     st.stop()
 
+if paused_goals:
+    st.info("⏸️ Paused, because their calendars are hidden or deactivated in Settings → 📅 Calendars: "
+            + ", ".join(target_label(g["type"], g["name"]) for g in paused_goals) + ".")
+if not active_goals:
+    st.stop()
+
 # --- Overview ---
 now = pd.Timestamp.now(tz=df["start"].dt.tz)
 app_settings = load_app_settings()
@@ -172,7 +180,7 @@ history_weeks = st.slider(
 )
 
 with st.spinner("Evaluating goals..."):
-    results = evaluate_goals(df, goals, now, tags=tags, groups=tag_groups, history_weeks=history_weeks)
+    results = evaluate_goals(df, active_goals, now, tags=tags, groups=tag_groups, history_weeks=history_weeks)
 
 view = st.radio(
     "Show", ["current", "next"], horizontal=True, key="goals_view",
